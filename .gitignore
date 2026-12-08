@@ -10,7 +10,7 @@ __pycache__/
 .env
 
 # Data: rebuilt by the pipeline, persisted as a GitHub release asset (never committed)
-data/
+/data/
 
 # Frontend
 web/node_modules/
