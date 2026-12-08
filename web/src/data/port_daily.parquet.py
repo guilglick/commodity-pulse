@@ -1,4 +1,4 @@
-"""Per-port daily imports: slimmed to the columns the pages use, floats downcast to keep it small."""
+"""Per-port daily imports, slimmed to the columns the pages use (floats downcast to float32)."""
 
 import polars as pl
 from _gold import emit, gold
