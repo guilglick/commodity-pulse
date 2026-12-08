@@ -1,0 +1,13 @@
+{
+  "name": "commodity-pulse-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "observable preview",
+    "build": "observable build",
+    "clean": "rm -rf src/.observablehq/cache"
+  },
+  "devDependencies": {
+    "@observablehq/framework": "^1.13.4"
+  }
+}

@@ -1,0 +1,47 @@
+@import url("observablehq:default.css");
+@import url("observablehq:theme-air.css") (prefers-color-scheme: light);
+@import url("observablehq:theme-near-midnight.css") (prefers-color-scheme: dark);
+
+:root {
+  --sans-serif: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --up: #006c10;
+  --down: #c62f30;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --theme-background: #0b0b0b;
+    --theme-background-alt: #191919;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --up: #53c556;
+    --down: #eb6263;
+  }
+}
+
+body { font-family: var(--sans-serif); }
+h1 { font-weight: 650; letter-spacing: -0.02em; max-width: none; }
+.subtitle { color: var(--ink-2); margin-top: -0.5rem; }
+
+/* Hero figure + stat tiles */
+.hero { display: flex; align-items: baseline; gap: 1.25rem; flex-wrap: wrap; margin: 1rem 0 0.5rem; }
+.hero .value { font-size: 56px; font-weight: 650; line-height: 1; letter-spacing: -0.03em; }
+.hero .label { color: var(--ink-2); }
+.tile .label { color: var(--ink-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.tile .value { font-size: 26px; font-weight: 600; margin: 4px 0; }
+.tile .hint { color: var(--ink-2); font-size: 12px; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.delta { font-size: 13px; font-weight: 500; }
+.delta.up { color: var(--up); }
+.delta.down { color: var(--down); }
+.delta.flat { color: var(--ink-2); }
+
+/* One filter row above the charts */
+.filters { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: end; margin: 0.5rem 0 1rem; }
+.filters form { margin: 0; width: auto; --label-width: auto; }
+.filters form > label { margin-right: 0.5rem; }
+
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.muted { color: var(--ink-2); }

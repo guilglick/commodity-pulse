@@ -1,0 +1,80 @@
+name: Daily refresh & deploy
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # PortWatch updates overnight (US time); 07:00 UTC is safe
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Re-download the full history"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # update the data-latest release asset
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  SNAPSHOT: silver.tar.gz
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+
+      # Silver tables persist between runs as a release asset, keeping data out of git history.
+      - name: Restore previous silver snapshot
+        id: restore
+        run: |
+          if gh release download data-latest -p "$SNAPSHOT"; then
+            tar -xzf "$SNAPSHOT"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No snapshot yet: full refresh"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Refresh → quality checks → marts
+        run: >
+          uv run commodity-pulse run
+          ${{ (inputs.full || steps.restore.outputs.found != 'true') && '--full' || '' }}
+
+      - name: Save silver snapshot
+        run: |
+          tar -czf "$SNAPSHOT" data/silver
+          gh release view data-latest >/dev/null 2>&1 || \
+            gh release create data-latest --title "Data snapshot" --notes "Rolling silver-layer snapshot, updated daily."
+          gh release upload data-latest "$SNAPSHOT" --clobber
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build site
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,99 @@
+from datetime import date
+from typing import Any
+
+import httpx
+import polars as pl
+import pytest
+import respx
+
+from commodity_pulse import http
+from commodity_pulse.models import ArcGISError
+from commodity_pulse.schemas import PORTWATCH_DAILY_SCHEMA
+from commodity_pulse.sources import eurostat, portwatch
+from tests.factories import daily_record
+
+URL = "https://arcgis.test/query"
+
+
+def _page(records: list[dict[str, Any]], more: bool) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={"features": [{"attributes": r} for r in records], "exceededTransferLimit": more},
+    )
+
+
+@respx.mock
+def test_paged_query_follows_offsets(client: httpx.Client) -> None:
+    route = respx.get(URL).mock(
+        side_effect=[_page([{"i": 0}, {"i": 1}], more=True), _page([{"i": 2}], more=False)]
+    )
+    assert [r["i"] for r in portwatch.paged_query(client, URL, "1=1")] == [0, 1, 2]
+    offsets = [call.request.url.params["resultOffset"] for call in route.calls]
+    assert offsets == ["0", "2"]
+
+
+@respx.mock
+def test_arcgis_error_payload_raises(client: httpx.Client) -> None:
+    respx.get(URL).respond(200, json={"error": {"code": 400, "message": "Invalid query"}})
+    with pytest.raises(ArcGISError, match="Invalid query"):
+        list(portwatch.paged_query(client, URL, "bad"))
+
+
+@respx.mock
+def test_http_retries_transient_errors(client: httpx.Client) -> None:
+    route = respx.get(URL).mock(side_effect=[httpx.Response(503), httpx.Response(200, text="ok")])
+    assert http.get(client, URL).text == "ok"
+    assert route.call_count == 2
+
+
+@respx.mock
+def test_http_does_not_retry_client_errors(client: httpx.Client) -> None:
+    route = respx.get(URL).respond(404)
+    with pytest.raises(httpx.HTTPStatusError):
+        http.get(client, URL)
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_fetch_daily_incremental_filter(client: httpx.Client) -> None:
+    route = respx.get(URL).mock(return_value=_page([], more=False))
+    portwatch.fetch_daily(client, URL, "FRA", since=date(2026, 12, 1))
+    assert route.calls[0].request.url.params["where"] == "ISO3='FRA' AND date >= '2026-12-01'"
+
+
+def test_parse_ports_normalises_locode() -> None:
+    df = portwatch.parse_ports(
+        [
+            {"portid": "p1", "portname": "Bayonne", "LOCODE": "FR BAY", "lat": 43.5, "lon": -1.5},
+            {"portid": "p2", "portname": "Antifer", "LOCODE": None, "lat": 49.6, "lon": 0.1},
+        ]
+    )
+    assert df["locode"].to_list() == ["FRBAY", None]
+
+
+def test_parse_daily_matches_schema() -> None:
+    df = portwatch.parse_daily([daily_record("p1", date(2026, 1, 2), tanker=10.0)])
+    assert df.schema == PORTWATCH_DAILY_SCHEMA
+    assert df.row(0, named=True)["date"] == date(2026, 1, 2)
+    assert portwatch.parse_daily([]).schema == PORTWATCH_DAILY_SCHEMA
+
+
+EUROSTAT_TSV = (
+    "freq,unit,cargo,direct,rep_mar\\TIME_PERIOD\t2025-Q3 \t2025-Q4 \n"
+    "Q,THS_T,LBK,IN,FR\t100 \t120 p\n"
+    "Q,THS_T,LBK,IN,FR_1\t60 \t70 \n"
+    "Q,THS_T,LBK,IN,FR_1FRDKK\t5.5 \t: \n"
+    "Q,THS_T,LBK,IN,BE_ANR\t999 \t999 \n"
+)
+
+
+def test_eurostat_parse_tsv() -> None:
+    df = eurostat.parse_tsv(EUROSTAT_TSV)
+    rows = {(r["locode"], r["period"]): r for r in df.to_dicts()}
+    # coastline aggregate FR_1, missing ':' and other countries are dropped
+    assert set(rows) == {("FR", "2025-Q3"), ("FR", "2025-Q4"), ("FRDKK", "2025-Q3")}
+    assert rows["FRDKK", "2025-Q3"]["tonnes"] == pytest.approx(5_500)
+    assert rows["FR", "2025-Q4"]["flag"] == "p"
+    assert rows["FR", "2025-Q4"]["quarter_start"] == date(2025, 10, 1)
+    assert df["direction"].unique().to_list() == ["IN"]
+    assert df["tonnes"].dtype == pl.Float64

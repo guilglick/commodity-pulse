@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets
+.env
+
+# Data: rebuilt by the pipeline, persisted as a GitHub release asset (never committed)
+data/
+
+# Frontend
+web/node_modules/
+web/dist/
+web/src/.observablehq/cache/
+
+# IDE / OS
+.idea/
+.DS_Store
