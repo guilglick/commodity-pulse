@@ -7,11 +7,18 @@ v1 (pipeline + dashboard, deployed 2026-12-08) was built before this journal; se
 
 - [x] v1. PortWatch + Eurostat pipeline, quality gate, marts, Observable dashboard, daily deploy
 - [x] 1. Restructure to the global "Building a project" principles
-- [ ] 2. Revision analysis to tune `provisional_days`
-- [ ] 3. PortWatch chokepoints (Suez/Hormuz transits)
-- [ ] 4. Eurostat Comext (HS products × partner country × sea transport)
-- [ ] 5. Seasonality-aware anomalies
-- [ ] 6. Alerting (GitHub issue on unusual weeks)
+
+v2: daily supply of raw and critical materials (energy first), major metropolitan ports.
+- [x] 2. Data sources survey
+- [x] 3. Scope and goods families
+- [ ] 4. Port profiles (`profiles.py`)
+- [ ] 5. Daily estimate by goods family (`estimate.py`)
+- [ ] 6. Backtest against published figures
+- [ ] 7. Dashboard: national supply by goods family, port pages, alerts
+- [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in)
+
+Parked from v1: revision analysis to tune `provisional_days`, PortWatch chokepoints,
+seasonality-aware anomalies.
 
 ---
 
@@ -35,3 +42,97 @@ v1 (pipeline + dashboard, deployed 2026-12-08) was built before this journal; se
 
 **Open questions**
 - Should `schemas.py` hold each source's schema, or should each source own its schema?
+
+---
+
+## Phase 2: Data sources survey (2026-12-13)
+
+**Built**
+- No pipeline code. Real responses saved in `tests/fixtures/{dido,comext,eurostat}/`.
+
+**Findings, by source**
+- **SDES DiDo "Maritime : transport de marchandises"** (dataset `6870fd6046d2f7597817b8fe`,
+  file `89c4e831-27ae-4fe7-8ff7-d6c82fa4a841`, CSV `;`, no key). **Annual, per port (42 ports,
+  metropolitan and overseas), by direction, 2000–2025**, in tonnes: crude (`BRUT`), refined
+  (`RAFFINE`), liquefied gas (`GAZ_LIQUEFIE`), other liquid bulk, cereals, animal feed, coal,
+  ores, fertilisers, other dry bulk, containers, ro-ro. **This is the port-profile source.**
+  Released once a year (2025 data in the 2026-08 millesime).
+- **SDES DiDo "Conjoncture mensuelle de l'énergie"** (`631b03afb61e5c6479370169`). **Monthly,
+  national**: crude imports `QIMP_BRUT1` and refined imports `QIMP_RAFF` (kt; to 2026-09),
+  gas imports total and by origin incl. USA and Qatar (to 2026-10), plus a coal file.
+  The monthly ground truth for energy, about 1–2 months behind.
+- **Eurostat Comext DS-059334** (extra-EU trade by mode of transport, HS6, monthly, by origin
+  country). Sea imports work for ores (2601), coal (2701), refined products (2710), up to 2026-09.
+  **Crude (2709) and LNG (271111) are confidential for France**: near-zero values.
+  Intra-EU trade has no transport mode.
+- **Eurostat maritime.** Per port only by cargo type (`mar_go_am_fr` annual, `mar_go_qmc`
+  quarterly) and partner country; goods detail (NST 2007, 20 groups) only nationally
+  (`mar_mg_am_cwhg`, annual 2008–2025). Superseded by DiDo for profiles.
+- **SDES Statinfo ports maritimes** (publication 829). Quarterly, 7 GPM + Calais, cargo
+  families only; the CSV is embedded in the page's `data-data` attribute, no API. Not needed.
+- **French customs (DGDDI)**. NC8 × country, national only; no port or transport-mode detail
+  in open data. Not needed beyond Comext.
+- **GIE ALSI** (LNG terminals: Dunkerque, Montoir, Fos Tonkin, Fos Cavaou, Le Havre). Daily
+  send-out and inventory per terminal, needs a free API key. Not tested yet.
+
+**What this means for the design**
+- 2025 inbound, metropolitan: 209 Mt, of which crude 49, refined 30, LNG 25, ores and coal ~20.
+  Marseille, HAROPA, Dunkerque and Nantes-Saint-Nazaire handle about 77%; adding Calais,
+  La Rochelle and Bordeaux gives 90%. Energy goes almost only through those ports.
+- Profiles split each port's liquid bulk into crude / refined / LNG, and dry bulk into coal /
+  ores / cereals / fertilisers. The match with PortWatch vessel types: tanker → crude +
+  refined + LNG + other liquid, dry bulk → coal + ores + agri + other.
+- A tanker is ambiguous within a port (crude vs products vs LNG). LNG carriers are separate
+  ships, but PortWatch counts them as "tanker". GIE ALSI daily send-out would pin LNG down by
+  terminal, which is the strongest daily energy signal available.
+- Backtest targets: monthly national crude and refined imports (DiDo), and annual per port.
+
+**Concepts**
+- *SDMX*: the standard Eurostat uses to describe datasets (dimensions, code lists) and
+  serve them. Reading the structure first tells you which filters exist.
+  <https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-detailed-guidelines/sdmx2-1>
+- *Statistical confidentiality*: when few companies make up a flow (France has a handful of
+  refineries and LNG terminals), customs hide the figure to protect business secrets.
+
+**Decisions**
+- Port profiles come from DiDo, not Eurostat: same tonnage family, but energy split by product.
+- Energy ground truth comes from DiDo monthly energy data, not Comext (confidential).
+
+**Review decisions (2026-12-13)**
+- Scope v2: France's **energy** supply arriving **by sea**, at the 7 ports (Marseille, HAROPA,
+  Dunkerque, Nantes-Saint-Nazaire, Calais, La Rochelle, Bordeaux).
+- GIE ALSI: the owner registers a free key (`CP_GIE_API_KEY` in `.env` and as a GitHub secret).
+- Later: rail and road. The structure must take them without a rewrite: a `mode` column
+  (`sea` / `rail` / `road`) in the supply tables, goods families shared by all modes, and one
+  source module per data provider.
+
+**Open questions**
+- Fixtures: commit as is (~520 KB) or trim to small samples first?
+
+---
+
+## Phase 3: Scope and goods families (2026-12-13)
+
+**Built**
+- `scope.py`: `Mode` (only `sea` for now), `Family` (crude oil, refined products, LNG, coal,
+  plus two residuals), `ENERGY`, `VESSEL_FAMILIES` (tanker → liquid families, dry bulk → coal +
+  other) and `PORTS` (7 port authorities with their PortWatch terminals).
+- Fixtures trimmed to the 7 ports and recent periods (60 KB), original bytes per line kept.
+- 5 tests: terminal ids unique, vessel types valid, every family carried by one vessel type,
+  ports present in DiDo, DiDo goods columns add up exactly to the bulk totals.
+
+**Concepts**
+- *Residual categories*: `other_liquid_bulk` and `other_dry_bulk` hold what is not tracked,
+  so shares per vessel type always sum to 1 and no tonnage silently disappears.
+
+**Decisions**
+- `scope.py` is a shared leaf, like `schemas.py`: sources, profiles and the estimate all use it.
+- Source codes (DiDo columns, HS codes) stay in their source module, not in `scope.py`.
+- `Mode` has only `SEA`: rail and road get a member when their source exists.
+- Ores stay inside `other_dry_bulk` for now; splitting them out later only touches `Family`
+  and the DiDo mapping.
+- The v1 terminal → Eurostat mapping in `marts.py` is unchanged (it keeps Le Havre and Rouen
+  separate, as Eurostat does).
+
+**Open questions**
+- None blocking. Phase 4 adds the DiDo source and the port profiles.

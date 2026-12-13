@@ -9,7 +9,9 @@ Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guil
 ## Architecture (one direction of dependencies; README.md has the full picture)
 
 `cli` → `pipeline` → `sources/{portwatch,eurostat}` (network, via `http`), `storage` (files),
-`quality` and `marts` (pure). `schemas` and `settings` are shared leaves.
+`quality` and `marts` (pure). `schemas`, `scope` and `settings` are shared leaves.
+- `scope.py`: transport modes, the 7 ports (DiDo LOCODE → PortWatch terminals), goods
+  families and which vessel type carries which. Every supply table names them the same way.
 - `sources/*` never touch files; `storage` never touches the network; `quality` and `marts` do no I/O.
 - `pipeline` is the only module that combines them; `cli` only parses options and calls it.
 
