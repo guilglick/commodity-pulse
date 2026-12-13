@@ -3,7 +3,7 @@ name = "commodity-pulse"
 version = "0.2.0"
 description = "Daily monitor of France's seaborne raw-material imports (IMF PortWatch + Eurostat maritime)."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "httpx>=0.29.0",
     "polars>=2.2.0",
@@ -25,18 +25,21 @@ packages = ["src/commodity_pulse"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "PT", "TC"]
-ignore = ["PLR2004"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "PT", "PTH", "TRY", "D", "ANN"]
+ignore = ["PLR2004", "D105", "D107", "TRY003"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004", "S101"]
+"tests/**" = ["PLR2004", "S101", "D", "ANN"]
 
 [tool.mypy]
 strict = true
-python_version = "3.12"
+python_version = "3.14"
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 

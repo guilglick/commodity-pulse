@@ -6,16 +6,33 @@ Global standards in `~/.claude/CLAUDE.md` apply (uv, ruff, mypy strict, pytest, 
 
 Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guilglick/commodity-pulse (public)
 
-## Architecture (read README.md for the full picture)
+## Architecture (one direction of dependencies; README.md has the full picture)
+
+`cli` → `pipeline` → `sources/{portwatch,eurostat}` (network, via `http`), `storage` (files),
+`quality` and `marts` (pure). `schemas` and `settings` are shared leaves.
+- `sources/*` never touch files; `storage` never touches the network; `quality` and `marts` do no I/O.
+- `pipeline` is the only module that combines them; `cli` only parses options and calls it.
 
 `commodity-pulse run` = refresh → check → marts.
-- `src/commodity_pulse/sources/`: PortWatch (ArcGIS, paginated 1000 rows/page, incremental with a
-  14-day lookback because PortWatch revises recent days) and Eurostat `mar_go_qmc` (one TSV call).
-- `storage.py`: bronze `data/raw/` (raw dumps) → silver `data/silver/` (typed, upserted on keys from
-  `schemas.py`) → gold `data/gold/` (marts + `kpis.json`). Parquet only, atomic writes.
+- `sources/`: PortWatch (ArcGIS, paginated 1000 rows/page, incremental with a 14-day lookback
+  because PortWatch revises recent days; its pydantic payload models live in `portwatch.py`) and
+  Eurostat `mar_go_qmc` (one TSV call).
 - `quality.py`: gate. A failure exits non-zero, so the daily job never deploys bad data.
-- `transforms/marts.py`: pure polars functions (tested). `reference.py`: PortWatch terminal → Eurostat
-  port-authority mapping (hand-curated; e.g. Fos/Port-de-Bouc → FRMRS).
+- `marts.py`: pure polars functions (tested), plus the hand-curated PortWatch terminal → Eurostat
+  port-authority mapping (e.g. Fos/Port-de-Bouc → FRMRS).
+
+## Data contract
+
+- `data/raw/`: bronze, timestamped raw API dumps. An audit trail, never read by the pipeline.
+- `data/silver/`: typed tables upserted on the keys in `schemas.py`. The persisted state: CI keeps it
+  as the `data-latest` release asset; `run --full` re-downloads it from the APIs.
+- `data/gold/`: marts + `kpis.json`, derived from silver only, always rebuildable with `marts`.
+- Parquet only, atomic writes. Dates are calendar days (PortWatch daily, Eurostat quarterly).
+- Units: PortWatch `import*`/`export*` are metric tonnes (estimated), `portcalls*` are counts;
+  Eurostat `tonnes` is converted from the API's thousand tonnes in `eurostat.parse_tsv`.
+
+## Web and CI
+
 - `web/`: Observable Framework. `src/*.md` pages, `src/data/*.py` loaders (run via `uv run`, read gold),
   `src/components/theme.js` (palette and formatting), `charts.js`. Browser-side SQL via DuckDB-WASM.
 - `.github/workflows/ci.yml` (lint/type/test on push), `daily.yml` (07:00 UTC: restore silver from

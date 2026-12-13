@@ -50,7 +50,7 @@ def marts() -> None:
 
 @app.command()
 def run(full: bool = False) -> None:
-    """refresh → check → marts, as the daily job does."""
+    """Refresh → check → marts, as the daily job does."""
     refresh(pipeline.Source.ALL, full)
     check()
     marts()

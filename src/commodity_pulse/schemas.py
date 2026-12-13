@@ -9,7 +9,8 @@ def max_date(df: pl.DataFrame, col: str = "date") -> date:
     """Latest date in ``col`` (typed, unlike ``Series.max``); the frame must be non-empty."""
     value = df[col].max()
     if not isinstance(value, date):
-        raise ValueError(f"column {col!r} has no dates")
+        # None means an empty or all-null column: a data problem, not a wrong type.
+        raise ValueError(f"column {col!r} has no dates")  # noqa: TRY004
     return value
 
 

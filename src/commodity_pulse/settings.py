@@ -35,14 +35,17 @@ class Settings(BaseSettings):
 
     @property
     def raw_dir(self) -> Path:
+        """``raw/`` under ``data_dir``."""
         return self.data_dir / "raw"
 
     @property
     def silver_dir(self) -> Path:
+        """``silver/`` under ``data_dir``."""
         return self.data_dir / "silver"
 
     @property
     def gold_dir(self) -> Path:
+        """``gold/`` under ``data_dir``."""
         return self.data_dir / "gold"
 
 

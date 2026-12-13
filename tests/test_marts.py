@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import polars as pl
 import pytest
 
-from commodity_pulse.transforms import marts
+from commodity_pulse import marts
 from tests.factories import make_daily
 
 START = date(2025, 1, 1)

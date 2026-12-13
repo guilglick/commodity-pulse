@@ -25,8 +25,7 @@ GitHub Actions (daily 07:00 UTC)
 | `src/commodity_pulse/sources/` | API clients: ArcGIS pagination, Eurostat TSV parsing |
 | `src/commodity_pulse/storage.py` | Parquet upsert (atomic writes), bronze dumps |
 | `src/commodity_pulse/quality.py` | Data-quality gate |
-| `src/commodity_pulse/transforms/marts.py` | Gold tables: rolling averages, YoY, anomalies, PortWatch-vs-Eurostat |
-| `src/commodity_pulse/reference.py` | Hand-curated mapping of PortWatch terminals to Eurostat port authorities |
+| `src/commodity_pulse/marts.py` | Gold tables (rolling averages, YoY, anomalies, PortWatch-vs-Eurostat) and the hand-curated PortWatch terminal → Eurostat port-authority mapping |
 | `web/` | Observable Framework site (`src/*.md` pages, `src/data/*.py` loaders, `src/components/`) |
 | `.github/workflows/` | `ci.yml` (lint/type/test), `daily.yml` (refresh → deploy) |
 
@@ -67,4 +66,4 @@ Tests mock HTTP with `respx` and never touch the network.
   normal**, then get revised. Headline KPIs and overview charts stop at the last settled day
   (`CP_PROVISIONAL_DAYS`, default 3). Bronze snapshots are kept, so you can measure the real
   revision pattern and tune this value.
-- Eurostat reports port *authorities*; PortWatch reports *terminals*. See `reference.py`.
+- Eurostat reports port *authorities*; PortWatch reports *terminals*. See `EUROSTAT_PORT_GROUP` in `marts.py`.

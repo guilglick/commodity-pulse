@@ -7,9 +7,9 @@ import pytest
 import respx
 
 from commodity_pulse import http
-from commodity_pulse.models import ArcGISError
 from commodity_pulse.schemas import PORTWATCH_DAILY_SCHEMA
 from commodity_pulse.sources import eurostat, portwatch
+from commodity_pulse.sources.portwatch import ArcGISError
 from tests.factories import daily_record
 
 URL = "https://arcgis.test/query"
