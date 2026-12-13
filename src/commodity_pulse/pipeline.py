@@ -62,7 +62,7 @@ def refresh(s: Settings, source: Source, full: bool = False) -> None:
                 since = last - timedelta(days=s.lookback_days)
             records = portwatch.fetch_daily(client, s.portwatch_daily_url, s.country_iso3, since)
             storage.write_bronze(s.raw_dir, "portwatch_daily", records)
-x            merged = storage.upsert(daily_path, portwatch.parse_daily(records), PORTWATCH_DAILY_KEY)
+            merged = storage.upsert(daily_path, portwatch.parse_daily(records), PORTWATCH_DAILY_KEY)
             log.info(
                 "PortWatch: fetched %d rows since %s → %d total", len(records), since, merged.height
             )
