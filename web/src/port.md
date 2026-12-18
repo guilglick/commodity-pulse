@@ -34,8 +34,7 @@ const history = Array.from(await sql`
          avg(import_tanker)        OVER w AS tanker,
          avg(import_dry_bulk)      OVER w AS dry_bulk,
          avg(import_container)     OVER w AS container,
-         avg(import_general_cargo) OVER w AS general_cargo,
-         avg(import_roro)          OVER w AS roro
+         avg(import_general_cargo) OVER w AS general_cargo
   FROM port_daily
   WHERE portid = ${port.portid}
   WINDOW w AS (ORDER BY date ROWS BETWEEN 27 PRECEDING AND CURRENT ROW)
@@ -44,6 +43,8 @@ const latest = history.at(-1).date;
 const days = {"1 year": 365, "3 years": 3 * 365, All: Infinity}[period];
 const shown = history.filter((d) => days === Infinity || d.date >= d3.utcDay.offset(latest, -days));
 ```
+
+<p class="eyebrow">Port detail · PortWatch terminal</p>
 
 # ${port.portname}
 

@@ -69,3 +69,26 @@ export function versusLastYear(data, {pal, color, width, height = 260}) {
     ]
   });
 }
+
+/**
+ * Tile sparkline: one series, no axes, a soft area under a 2px line and a dot on the last value.
+ * data: rows {date, value}; hover shows the date and value.
+ */
+export function sparkline(data, {color, width, height = 44}) {
+  const last = data.at(-1);
+  return Plot.plot({
+    width,
+    height,
+    margin: 4,
+    marginRight: 6,
+    x: {axis: null},
+    y: {axis: null, zero: true},
+    marks: [
+      Plot.areaY(data, {x: "date", y: "value", fill: color, fillOpacity: 0.12, curve: "monotone-x"}),
+      Plot.lineY(data, {x: "date", y: "value", stroke: color, strokeWidth: 2, curve: "monotone-x"}),
+      Plot.dot([last], {x: "date", y: "value", r: 3.5, fill: color, stroke: "var(--theme-background)", strokeWidth: 2}),
+      Plot.ruleX(data, Plot.pointerX({x: "date", stroke: color, strokeOpacity: 0.4})),
+      Plot.tip(data, Plot.pointerX({x: "date", y: "value", title: (d) => `${fmtDay(d.date)}\n${tonnes(d.value)} / day (7-day avg)`}))
+    ]
+  });
+}

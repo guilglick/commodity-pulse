@@ -5,7 +5,7 @@ title: Energy supply
 ```js
 import * as d3 from "npm:d3";
 import {FAMILIES, ENERGY, FAMILY_LABEL, FAMILY_HINT, familyPalette, palette, tonnes, delta, swatch, legend, rows} from "./components/theme.js";
-import {stackedArea} from "./components/charts.js";
+import {stackedArea, sparkline} from "./components/charts.js";
 
 const kpis = FileAttachment("data/kpis.json").json();
 const nationalTable = FileAttachment("data/supply_national.parquet").parquet();
@@ -22,7 +22,11 @@ const national = rows(nationalTable).filter((d) => d.date <= end);
 const monthly = rows(monthlyTable, ["month"]);
 const summary = rows(summaryTable, ["first_month", "last_month"]);
 const fmtDay = d3.utcFormat("%d %b %Y");
+const sparkStart = d3.utcDay.offset(end, -90);
+const spark = (f) => national.filter((d) => d.family === f && d.date >= sparkStart && d.avg7 != null).map((d) => ({date: d.date, value: d.avg7}));
 ```
+
+<p class="eyebrow">Energy · by goods family</p>
 
 # France energy supply by sea
 
@@ -35,6 +39,7 @@ ${ENERGY.map((f) => {
     <div class="label">${swatch(fam.family[f])}${FAMILY_LABEL[f]}</div>
     <div class="value">${tonnes(k.tonnes)}</div>
     ${delta(k.yoy_pct, "YoY")} ${delta(k.wow_pct, "vs previous week")}
+    <div class="spark">${resize((width) => sparkline(spark(f), {color: fam.family[f], width}))}</div>
     ${k.anomaly ? html`<div class="badge">⚠ Unusual week · z = ${d3.format("+.1f")(k.zscore)}</div>` : ""}
     <div class="hint">${FAMILY_HINT[f]}</div>
   </div>`;

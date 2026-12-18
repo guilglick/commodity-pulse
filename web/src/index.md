@@ -5,7 +5,7 @@ title: Overview
 ```js
 import * as d3 from "npm:d3";
 import {VESSELS, VESSEL_LABEL, VESSEL_HINT, palette, tonnes, delta, swatch, legend, rows} from "./components/theme.js";
-import {stackedArea, versusLastYear} from "./components/charts.js";
+import {stackedArea, versusLastYear, sparkline} from "./components/charts.js";
 
 const kpis = FileAttachment("data/kpis.json").json();
 const franceTable = FileAttachment("data/france_daily.parquet").parquet();
@@ -17,7 +17,12 @@ const pal = palette(dark);
 const latest = new Date(kpis.window_end);
 const france = rows(franceTable).filter((d) => d.date <= latest);
 const k = kpis.last7;
+// Tile sparklines: the last 90 settled days of each 7-day average
+const sparkStart = d3.utcDay.offset(latest, -90);
+const spark = (v) => france.filter((d) => d.vessel_type === v && d.date >= sparkStart && d.avg7 != null).map((d) => ({date: d.date, value: d.avg7}));
 ```
+
+<p class="eyebrow">Overview · all cargo</p>
 
 # France seaborne imports
 
@@ -31,15 +36,16 @@ const k = kpis.last7;
 </div>
 
 <div class="grid grid-cols-4">
-${VESSELS.filter((v) => v !== "roro").map((v) => html`<div class="card tile">
+${VESSELS.map((v) => html`<div class="card tile">
   <div class="label">${swatch(pal.vessel[v])}${VESSEL_LABEL[v]}</div>
   <div class="value">${tonnes(k[v].tonnes)}</div>
   ${delta(k[v].yoy_pct, "YoY")}
+  <div class="spark">${resize((width) => sparkline(spark(v), {color: pal.vessel[v], width}))}</div>
   <div class="hint">${VESSEL_HINT[v]}</div>
 </div>`)}
 </div>
 
-<p class="muted" style="font-size:12px">Headline figures leave out the ${kpis.provisional_days} newest days, which PortWatch is still filling in. Year-on-year compares with the same 7 days 52 weeks earlier (weekday-aligned). Ro-ro volumes at French ports are small, so it appears in the charts only.</p>
+<p class="muted" style="font-size:12px">Headline figures leave out the ${kpis.provisional_days} newest days, which PortWatch is still filling in. Year-on-year compares with the same 7 days 52 weeks earlier (weekday-aligned). Ro-ro ferries are left out (PortWatch misses most ferry freight); the totals still include their 0.5% of tonnes.</p>
 
 ```js
 const periodInput = Inputs.radio(["3 months", "1 year", "3 years", "All"], {label: "Period", value: "1 year"});
@@ -56,7 +62,7 @@ const days = {"3 months": 91, "1 year": 365, "3 years": 3 * 365, All: Infinity}[
 const start = days === Infinity ? d3.min(france, (d) => d.date) : d3.utcDay.offset(latest, -days);
 const avgCol = smooth === "7-day" ? "avg7" : "avg28";
 const stacked = france
-  .filter((d) => d.vessel_type !== "total" && d.date >= start && d[avgCol] != null)
+  .filter((d) => VESSELS.includes(d.vessel_type) && d.date >= start && d[avgCol] != null)
   .map((d) => ({date: d.date, vessel_type: d.vessel_type, value: d[avgCol]}));
 ```
 
@@ -87,7 +93,7 @@ const focusColor = focus === "total" ? pal.ink : pal.vessel[focus];
 ```js
 // Table view: weekly totals for the selected period (makes every charted value reachable without hover)
 const weekly = d3.rollups(
-  france.filter((d) => d.date >= start && d.vessel_type !== "total"),
+  france.filter((d) => d.date >= start && VESSELS.includes(d.vessel_type)),
   (v) => d3.sum(v, (d) => d.tonnes),
   (d) => +d3.utcMonday.floor(d.date),
   (d) => d.vessel_type

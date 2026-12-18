@@ -18,6 +18,8 @@ const CARGOS = Object.keys(CARGO_TO_VESSEL);
 const cargoColors = Object.fromEntries(CARGOS.map((c) => [c, pal.vessel[CARGO_TO_VESSEL[c]]]));
 ```
 
+<p class="eyebrow">Quarterly check · Eurostat</p>
+
 # Official statistics vs vessel tracking
 
 <p class="subtitle">Eurostat publishes what French ports actually handled, quarterly and months late. PortWatch estimates it daily from ship movements. This page checks one against the other.</p>
@@ -47,7 +49,7 @@ const quarterLabel = (d) => `${d.getUTCFullYear()} Q${Math.floor(d.getUTCMonth()
 </div>
 
 ```js
-const nationalRatio = compare.filter((d) => d.locode === "FR" && d.vessel_type !== "total");
+const nationalRatio = compare.filter((d) => d.locode === "FR" && VESSELS.includes(d.vessel_type));
 // Data-driven summary: average capture ratio over the latest four comparable quarters
 const recentQuarters = d3.sort(new Set(nationalRatio.map((d) => +d.quarter_start))).slice(-4);
 const recentRatio = d3.rollup(nationalRatio.filter((d) => recentQuarters.includes(+d.quarter_start)), (v) => d3.mean(v, (d) => d.ratio), (d) => d.vessel_type);
@@ -72,7 +74,7 @@ const capture = VESSELS.map((v) => `${VESSEL_LABEL[v].toLowerCase()} ${d3.format
         title: (d) => `${d3.format(".0%")(d.ratio)}  ${VESSEL_LABEL[d.vessel_type]}\n${quarterLabel(d.quarter_start)}\nPortWatch ${tonnes(d.portwatch_tonnes)} · Eurostat ${tonnes(d.eurostat_tonnes)}`}))
     ]
   }))}
-  <p class="muted" style="font-size:13px">Over the last four quarters PortWatch captured: ${capture}. Ro-ro sits near zero because Eurostat counts trucks and trailers on ferries, which PortWatch mostly misses. General cargo runs above 100% because the two sources classify mixed cargo differently.</p>
+  <p class="muted" style="font-size:13px">Over the last four quarters PortWatch captured: ${capture}. General cargo runs above 100% because the two sources classify mixed cargo differently.</p>
 </div>
 
 ```js

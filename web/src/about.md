@@ -2,6 +2,8 @@
 title: Methodology
 ---
 
+<p class="eyebrow">About the data</p>
+
 # Methodology
 
 ## What is measured
@@ -24,7 +26,9 @@ PortWatch does not identify the commodity, only the vessel type. Vessel type is 
 | Dry bulk | iron ore, coal, grain, fertilisers, aggregates | Dry bulk |
 | Container | manufactured and semi-finished goods | Containers |
 | General cargo | steel, timber, project cargo | Other cargo |
-| Ro-ro | vehicles, trucks, trailers | Ro-ro units |
+
+Ro-ro ferries (trucks, trailers, vehicles) are left out of the charts: PortWatch captures
+about 0.5% of the official ro-ro tonnes at Calais and Dunkerque. Totals still include them.
 
 ## How the numbers are built
 

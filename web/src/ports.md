@@ -24,14 +24,37 @@ const land = topojson.feature(world, world.objects.countries);
 const france = land.features.find((f) => f.id === "250");
 ```
 
+<p class="eyebrow">Ports map · 28-day window</p>
+
 # Where the cargo lands
 
-<p class="subtitle">Average daily imports per port over the 28 days ending on the chosen date. Click a port to open its detail page.</p>
+<p class="subtitle">Average daily imports per port over the 28 days ending on the chosen date. Press play to watch the last year week by week, or click a port to open its detail page.</p>
 
 ```js
 const weeks = Math.floor((latest - asDate(lo)) / (7 * 864e5)) - 4;
 const offsetInput = Inputs.range([-weeks, 0], {step: 1, value: 0, label: "Weeks back"});
-display(html`<div class="filters">${offsetInput}</div>`);
+// Play: step the slider from 52 weeks back to the latest week
+const PLAY = "▶ Play last year";
+const playButton = html`<button class="play">${PLAY}</button>`;
+let timer = null;
+function setOffset(v) {
+  offsetInput.value = v;
+  offsetInput.dispatchEvent(new Event("input", {bubbles: true}));
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  playButton.textContent = PLAY;
+}
+playButton.onclick = () => {
+  if (timer) return stop();
+  let v = Math.max(-52, -weeks);
+  setOffset(v);
+  playButton.textContent = "❚❚ Pause";
+  timer = setInterval(() => (++v >= 0 ? (setOffset(0), stop()) : setOffset(v)), 650);
+};
+invalidation.then(stop);
+display(html`<div class="filters">${offsetInput}${playButton}</div>`);
 const offset = Generators.input(offsetInput);
 ```
 
@@ -46,7 +69,6 @@ const window28 = Array.from(await sql`
          avg(import_dry_bulk)      AS dry_bulk,
          avg(import_container)     AS container,
          avg(import_general_cargo) AS general_cargo,
-         avg(import_roro)          AS roro,
          sum(portcalls)::INT       AS calls
   FROM port_daily
   WHERE date BETWEEN CAST(${iso(begin)} AS DATE) AND CAST(${iso(end)} AS DATE)
@@ -63,11 +85,16 @@ const totalFrance = d3.sum(window28, (d) => d.total);
 ```
 
 <div class="grid grid-cols-3" style="grid-auto-rows: auto">
-<div class="card grid-colspan-2">
-  <h2>28 days to ${d3.utcFormat("%d %b %Y")(end)}: ${tonnes(totalFrance)} per day across France</h2>
-  <h3>Bubble area ∝ average daily imports · colour = dominant vessel type</h3>
+<div class="card grid-colspan-2 map-card">
+  <div class="map-head">
+    <div>
+      <div class="map-value">${tonnes(totalFrance)}<span> / day</span></div>
+      <div class="muted">across France, 28 days to <b>${d3.utcFormat("%d %b %Y")(end)}</b></div>
+    </div>
+  </div>
   ${legend(MAP_KEYS, mapColors, {...VESSEL_LABEL, other: "Other / none"})}
   ${resize((width) => portMap(width))}
+  <p class="muted" style="font-size:12px;margin:0">Bubble area ∝ average daily imports · colour = dominant vessel type</p>
 </div>
 <div class="card">
   <h2>Top ports</h2>
@@ -79,27 +106,37 @@ const totalFrance = d3.sum(window28, (d) => d.total);
 
 ```js
 function portMap(width) {
-  // Label the biggest ports, skipping any within ~60 km of one already labelled (avoids collisions)
+  const height = Math.min(700, Math.max(420, width * 0.92));
+  const rMax = Math.min(48, width / 16);
+  const rScale = d3.scaleSqrt([0, d3.max(window28, (d) => d.total) || 1], [0, rMax]);
+  // Label the biggest ports with name and tonnage, skipping any within ~150 km of one already labelled
   const top = [];
   for (const p of d3.sort(window28, (d) => -d.total)) {
-    if (top.length === 6) break;
-    if (top.every((q) => Math.hypot(p.lat - q.lat, p.lon - q.lon) > 0.6)) top.push(p);
+    if (top.length === 6 || !(p.total > 0)) break;
+    if (top.every((q) => Math.hypot(p.lat - q.lat, p.lon - q.lon) > 1.5)) top.push(p);
   }
   const chart = Plot.plot({
     width,
-    height: Math.min(640, width * 0.95),
+    height,
+    margin: 0,
     projection: {type: "conic-conformal", parallels: [44, 49], rotate: [-3, 0],
-      domain: {type: "MultiPoint", coordinates: [[-5.2, 41.3], [9.6, 51.2]]}},
-    r: {range: [0, 34]},
+      domain: {type: "MultiPoint", coordinates: [[-5.4, 41.2], [9.8, 51.9]]}},
+    r: {type: "identity"},
     marks: [
+      Plot.sphere({fill: pal.sea, stroke: "none"}),
       Plot.geo(land, {fill: pal.land, stroke: pal.border, strokeWidth: 0.5}),
-      Plot.geo(france, {fill: pal.france, stroke: pal.border, strokeWidth: 0.75}),
-      Plot.dot(window28, {
-        x: "lon", y: "lat", r: "total",
-        fill: (d) => mapColors[d.group], fillOpacity: 0.85,
-        stroke: "var(--theme-background)", strokeWidth: 2, sort: {channel: "r", order: "descending"}
+      Plot.geo(france, {fill: pal.france, stroke: pal.border, strokeWidth: 1}),
+      Plot.dot(window28.filter((d) => d.total > 0), {
+        x: "lon", y: "lat", r: (d) => Math.max(2.5, rScale(d.total)),
+        fill: (d) => mapColors[d.group], fillOpacity: 0.82,
+        stroke: "var(--theme-background)", strokeWidth: 1.5, sort: {channel: "r", order: "descending"}
       }),
-      Plot.text(top, {x: "lon", y: "lat", text: "portname", dy: -14, fill: pal.ink, stroke: "var(--theme-background)", strokeWidth: 3, fontWeight: 600}),
+      // One text mark per label so each sits just above its own bubble
+      ...top.map((p) => Plot.text([p], {
+        x: "lon", y: "lat", dy: -rScale(p.total) - 10, lineAnchor: "bottom",
+        text: (d) => `${d.portname}\n${tonnes(d.total)}/d`, fill: pal.ink, fontSize: 12, fontWeight: 600,
+        stroke: pal.france, strokeWidth: 4, paintOrder: "stroke"
+      })),
       Plot.tip(window28, Plot.pointer({
         x: "lon", y: "lat",
         title: (d) => [
@@ -112,6 +149,7 @@ function portMap(width) {
     ]
   });
   chart.style.cursor = "pointer";
+  chart.style.borderRadius = "8px";
   chart.addEventListener("click", () => {
     if (chart.value) location.href = `./port?id=${encodeURIComponent(chart.value.portid)}`;
   });
@@ -120,14 +158,15 @@ function portMap(width) {
 
 function ranking(width) {
   width = Math.max(width, 320); // the card can momentarily measure ~0px on first layout
-  const top = d3.sort(window28, (d) => -d.total).slice(0, 12);
+  const top = d3.sort(window28, (d) => -d.total).slice(0, 18);
   const order = top.map((d) => d.portname);
   const long = top.flatMap((d) => VESSELS.map((v) => ({portname: d.portname, vessel_type: v, value: d[v] ?? 0, total: d.total})));
   return Plot.plot({
     width,
-    height: order.length * 30 + 30,
-    marginLeft: 120,
-    marginRight: 56,
+    height: order.length * 32 + 30,
+    marginLeft: 130,
+    marginRight: 60,
+    style: {fontSize: "12px"},
     color: pal.color,
     x: {grid: true, label: null, tickFormat: tonnes, ticks: 3},
     y: {domain: order, label: null},

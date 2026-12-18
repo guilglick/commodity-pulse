@@ -92,6 +92,10 @@ yellow, ro-ro magenta; dark-mode steps in `theme.js`), validated for colour-blin
 (supply pages only, `FAMILIES` in `theme.js`): crude violet, refined aqua, LNG yellow, coal green,
 residual families grey; the stacking order is what passed the validator, keep it. The map uses at most
 3 hues + grey "Other". Every chart has a legend, a crosshair/tooltip and a table view. No dual axes.
+Ro-ro is not shown (PortWatch captures ~0.5% of ferry freight; totals still include it). Layout:
+top bar with the main pages (`header` in `observablehq.config.js`), sidebar 200px and folded by
+default (a `head` script seeds `sessionStorage`), white cards on a light page (`style.css`),
+90-day sparklines in stat tiles (`charts.sparkline`), a small `.eyebrow` label above each `h1`.
 
 ## Status and next ideas
 

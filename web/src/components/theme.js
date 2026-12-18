@@ -3,14 +3,14 @@
 // Light/dark steps come from the validated reference palette (see the dataviz skill).
 import * as d3 from "npm:d3";
 
-export const VESSELS = ["tanker", "dry_bulk", "container", "general_cargo", "roro"];
+// Ro-ro is left out of the dashboard: PortWatch misses most ferry freight (0.5% of tonnes in 2025).
+export const VESSELS = ["tanker", "dry_bulk", "container", "general_cargo"];
 
 export const VESSEL_LABEL = {
   tanker: "Tanker",
   dry_bulk: "Dry bulk",
   container: "Container",
   general_cargo: "General cargo",
-  roro: "Ro-ro",
   total: "All vessels"
 };
 
@@ -19,20 +19,20 @@ export const VESSEL_HINT = {
   tanker: "Crude, refined products, LNG, chemicals",
   dry_bulk: "Ores, coal, grain, fertilisers",
   container: "Manufactured & semi-finished goods",
-  general_cargo: "Steel, timber, project cargo",
-  roro: "Vehicles, trailers"
+  general_cargo: "Steel, timber, project cargo"
 };
 
-const LIGHT = {tanker: "#257de0", dry_bulk: "#f47230", container: "#00b894", general_cargo: "#f2a600", roro: "#ee7fac"};
-const DARK = {tanker: "#338ced", dry_bulk: "#e76624", container: "#00a888", general_cargo: "#d28e05", roro: "#e24d8b"};
+const LIGHT = {tanker: "#257de0", dry_bulk: "#f47230", container: "#00b894", general_cargo: "#f2a600"};
+const DARK = {tanker: "#338ced", dry_bulk: "#e76624", container: "#00a888", general_cargo: "#d28e05"};
 
 export function palette(dark) {
   const c = dark ? DARK : LIGHT;
   return {
     vessel: c,
     other: dark ? "#6b6b6b" : "#a3a3a3",
-    land: dark ? "#232323" : "#f1f1f1",
-    france: dark ? "#2e2e2e" : "#e2e2e2",
+    sea: dark ? "#0f1720" : "#eef4fa",
+    land: dark ? "#1c1c1c" : "#f7f7f5",
+    france: dark ? "#2a2a2a" : "#ffffff",
     border: dark ? "#474747" : "#c2c2c2",
     ink: dark ? "#efefef" : "#191919",
     ink2: dark ? "#9c9c9c" : "#666666",
@@ -73,8 +73,8 @@ export function familyPalette(dark) {
 }
 
 // Eurostat cargo codes mapped onto the matching vessel type, so colours agree across sources
-export const CARGO_TO_VESSEL = {LBK: "tanker", DBK: "dry_bulk", LCNT: "container", OTH: "general_cargo", RO_TOT: "roro"};
-export const CARGO_LABEL = {LBK: "Liquid bulk", DBK: "Dry bulk", LCNT: "Containers", OTH: "Other cargo", RO_TOT: "Ro-ro units"};
+export const CARGO_TO_VESSEL = {LBK: "tanker", DBK: "dry_bulk", LCNT: "container", OTH: "general_cargo"};
+export const CARGO_LABEL = {LBK: "Liquid bulk", DBK: "Dry bulk", LCNT: "Containers", OTH: "Other cargo"};
 
 /** Compact tonnage: 950 t · 12.3 kt · 4.56 Mt */
 export function tonnes(x) {

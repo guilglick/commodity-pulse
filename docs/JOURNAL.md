@@ -347,3 +347,89 @@ seasonality-aware anomalies.
 - Alerts: once the flags have run for a while, open a GitHub issue from `daily.yml`?
 - Phase 8 (road freight) next, or LNG via GIE ALSI first (the LNG estimate is 52–67% of DiDo
   at every port)?
+
+**Review decisions (2026-12-18)**
+- Phase 7 committed and deployed.
+- GIE ALSI: on hold, the owner decides later. GIE's API page allows reuse with "GIE ALSI" as
+  source, but its general terms (art. 4.2) require written consent to republish on a website.
+
+---
+
+## Phase 8: Trucks (2026-12-18), start
+
+**Finding: the planned stand-in does not work**
+- 2025 inbound ro-ro goods: Calais 5.07 Mt official (DiDo `RORO_MAR`) vs 0.023 Mt in
+  PortWatch (0.5%); Dunkerque 1.46 Mt vs 0.005 Mt (0.4%). PortWatch mostly misses Channel
+  ferries, and the Eurotunnel truck shuttles are trains, not ships.
+- So Calais/Dunkerque ro-ro from PortWatch cannot stand in for trucks. Phase 8 needs another
+  source for road freight.
+
+**Survey of road freight sources (no pipeline code)**
+- **Eurostat road freight, annual, by goods (NST 2007) and partner country.** Imports into
+  France by road = what every reporting country's trucks unload in France, from three tables:
+  `road_go_ia_ugtt` (French trucks, geo=FR), `road_go_ia_lgtt` (foreign trucks loaded in their
+  own country, c_unload=FR) and `road_go_cta_gtt` (cross-trade, c_unload=FR). Thousand tonnes,
+  2008–2025, 2025 published 2026-11. EU27 + EFTA reporters; the UK no longer reports, so UK
+  trucks are missing. Fixtures in `tests/fixtures/eurostat_road/`.
+  - 2025: 124 Mt in total (62 foreign own-country, 43 cross-trade, 20 French trucks); sea
+    inbound was ~209 Mt. Senders: Spain 22 Mt, Belgium 12, Germany 7.
+  - Energy by road is small: refined products (GT07) 1.6 Mt (official refined imports ~34 Mt),
+    coal/crude/gas (GT02) 0.3 Mt. Ores and quarrying (GT03) 10.6 Mt.
+- **Eurostat quarterly** (`road_go_tq_tott`): totals by type of operation only, no goods or
+  partner country. Not useful for imports.
+- **SDES road surveys (TRM)**: quarterly, French-registered trucks only (92% of France–Europe
+  road freight is foreign trucks). Not useful for imports.
+- **Getlink (Eurotunnel) LeShuttle Freight**: monthly truck count in a press release, both
+  directions, vehicles not tonnes (~100,000/month; July 2026: 104,032). HTML page, one sentence
+  to parse. Fixture `tests/fixtures/getlink/`.
+- **Port Boulogne Calais**: annual trucks only (1.71 M in 2025), in a PDF press kit.
+- **Daily truck counts**: none open nationally. Permanent counting stations exist, but only
+  annual averages (TMJA) and some monthly PDF bulletins are published.
+
+**What this means**
+- There is no daily open source for trucks. Road can be an annual layer (by goods and partner
+  country), plus at most a monthly Channel truck count.
+- For energy, road explains only a small part of the refined-products gap seen in the backtest
+  (1.6 Mt out of ~10 Mt per year).
+
+**Concepts**
+- *Reporting country = truck registration*: European road statistics come from surveys of
+  each country's own trucks, so "what arrives in France by road" has to be rebuilt from every
+  country's report. <https://ec.europa.eu/eurostat/cache/metadata/en/road_go_esms.htm>
+- *Cross-trade*: a truck registered in country A carrying goods between B and C (e.g. a
+  Polish truck from Spain to France).
+
+**Open questions**
+- Build the annual road layer (and the monthly Getlink count), or stop road here?
+
+**Review decisions (2026-12-18)**
+- Road is parked after the survey: no daily source exists. The owner moves to dashboard work.
+
+---
+
+## Dashboard polish (2026-12-18)
+
+**Built**
+- Navigation: top bar with brand and the main pages (active page highlighted), sidebar narrowed
+  to 200px and folded by default, previous/next pager removed.
+- Ro-ro removed from every vessel list, legend, chart and table (0.5% of tonnes in 2025, and
+  PortWatch misses most ferry freight). Totals still include it; the Overview note says so.
+- Ports map: sea, neighbouring land and France in three steps, no frame, bubbles up to 48px,
+  "name · t/day" labels on the 6 biggest ports (no collisions), a headline figure, and a play
+  button that animates the last 52 weeks. Ranking extended to 18 ports.
+- Look: white cards with hairline borders on a light page, clearer type hierarchy (40px titles,
+  eyebrow labels), pill-shaped filter bars, 90-day sparklines in every stat tile.
+- Checked in Chrome, light and dark, every page: no console or cell errors; play/pause and the
+  sidebar toggle tested by script.
+
+**Concepts**
+- *Overriding a framework's CSS*: Framework hard-codes the sidebar width in several rules, so
+  each rule is overridden with the same selector, later in the cascade.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Cascade>
+- *Sparklines*: a word-sized chart with no axes, for the shape of a trend next to its number.
+
+**Decisions**
+- Sidebar folded by default via a `sessionStorage` seed, not by hiding it with CSS: the toggle
+  button and the ⌘B shortcut keep working as Framework intends.
+- Map labels get their own text mark each, so a label can sit just above its own bubble
+  whatever its size.

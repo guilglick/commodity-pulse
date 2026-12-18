@@ -48,6 +48,8 @@ const annual = rows(annualTable, []).filter((d) => d.locode === port.locode && d
 const fmtDay = d3.utcFormat("%d %b %Y");
 ```
 
+<p class="eyebrow">Energy · port authority</p>
+
 # ${port.name}
 
 <p class="subtitle">${port.locode} · estimated daily arrivals by goods family. PortWatch tonnes per vessel type, split with the port's goods mix from the 3 previous years of port statistics (SDES DiDo).</p>
