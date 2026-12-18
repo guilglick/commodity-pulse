@@ -35,7 +35,8 @@ raised together at the end (`pipeline.RefreshError`), so `run` stops before chec
   (per-family ratio p10/median/p90 = error bands; the estimate is never calibrated).
 - `quality.py`: gate. A failure exits non-zero, so the daily job never deploys bad data.
 - `marts.py`: pure polars functions (tested), plus the hand-curated PortWatch terminal → Eurostat
-  port-authority mapping (e.g. Fos/Port-de-Bouc → FRMRS).
+  port-authority mapping (e.g. Fos/Port-de-Bouc → FRMRS). `supply_national` (per family, with
+  anomaly flags and `avg28_official_low/high` bands) and `kpis.json["supply"]` feed the energy pages.
 
 ## Data contract
 
@@ -79,17 +80,22 @@ Node is installed user-space: non-interactive shells need `export PATH="$HOME/.l
 - Framework caches loader output and re-runs a loader only when *its file* changes. Run `npm run clean` locally.
 - Plot: stacked tooltips with `order: [...]` need an explicit `z` channel. Separator lines on stacked
   areas need `stackY2` (`stackY` gives the midline).
+- Plot log scales: the default axis (d3 log tickFormat) blanks some ticks even with explicit `ticks`.
+  Draw labels as `Plot.text` with `y: {axis: null}` (see `supply-port.md`).
 - GitHub Actions: `astral-sh/setup-uv` has no floating major tag past v7. Pin an exact version (`@v10.4.2`).
 - Visual checks without the Chrome extension: puppeteer-core against the installed Chrome (scratchpad), screenshots + console errors.
 
 ## Design rules for the dashboard
 
 Vessel-type colours are fixed everywhere (tanker blue, dry bulk orange, container aqua, general cargo
-yellow, ro-ro magenta; dark-mode steps in `theme.js`), validated for colour-blindness. The map uses at most
+yellow, ro-ro magenta; dark-mode steps in `theme.js`), validated for colour-blindness. Goods families
+(supply pages only, `FAMILIES` in `theme.js`): crude violet, refined aqua, LNG yellow, coal green,
+residual families grey; the stacking order is what passed the validator, keep it. The map uses at most
 3 hues + grey "Other". Every chart has a legend, a crosshair/tooltip and a table view. No dual axes.
 
 ## Status and next ideas
 
-v1 done and deployed (2026-12-08). Deferred: PortWatch chokepoints (Suez/Hormuz transits), Eurostat
+v1 done and deployed (2026-12-08). v2 phases 1–7 done (energy supply pages: `supply.md`,
+`supply-port.md`); see `docs/JOURNAL.md`. Deferred: PortWatch chokepoints (Suez/Hormuz transits), Eurostat
 Comext (HS products × partner country × sea transport), revision analysis to tune `provisional_days`,
 seasonality-aware anomalies, alerting (GitHub issue on unusual weeks).

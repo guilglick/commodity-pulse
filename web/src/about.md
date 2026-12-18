@@ -38,6 +38,26 @@ PortWatch does not identify the commodity, only the vessel type. Vessel type is 
    *unusual week* means the 7-day average sits at least 2.5 standard deviations from that port's previous 90 days.
 5. This site is rebuilt as static files. Filtering runs in your browser with DuckDB-WASM.
 
+## Energy supply by goods family
+
+PortWatch knows the vessel type, not the cargo. The energy pages split each port's daily tanker
+and bulk-carrier tonnes into goods families (crude oil, refined products, LNG, coal, and the rest)
+using the port's goods mix from **SDES DiDo** annual port statistics. The mix is pooled over the
+3 years *before* the estimated day, so an estimate never uses data published after it. This makes
+the mix stable, but slow to follow a sharp change (e.g. a power plant that stops burning coal).
+
+The estimate is checked against official figures:
+
+- **Monthly, national** (crude oil and refined products): SDES monthly energy statistics. They
+  count every port, pipeline, rail and road, so the estimate sits below them. Crude oil runs about
+  10% below; refined products about 25–30% below since 2022.
+- **Annual, per port** (every family, LNG included): DiDo inbound tonnes.
+
+The estimate is not corrected. The shaded range on the charts shows where the official figure has
+been, given the estimate, in 80% of past months (10th to 90th percentile of the ratio estimate ÷
+official). An *unusual week* uses the same rule as for ports: a 7-day average at least 2.5
+standard deviations from the previous 90 days.
+
 ## Caveats
 
 - Small ports with few calls produce noisy daily series. Prefer the 28-day view.
@@ -47,5 +67,6 @@ PortWatch does not identify the commodity, only the vessel type. Vessel type is 
 
 ## Sources
 
-IMF PortWatch (portwatch.imf.org), Eurostat (ec.europa.eu/eurostat, dataset `mar_go_qmc`).
+IMF PortWatch (portwatch.imf.org), Eurostat (ec.europa.eu/eurostat, dataset `mar_go_qmc`), SDES DiDo
+(data.statistiques.developpement-durable.gouv.fr: port goods, monthly energy statistics).
 Both are used under their open-data terms. Code: Python (polars, httpx, pydantic) + Observable Framework.

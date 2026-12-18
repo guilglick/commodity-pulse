@@ -7,23 +7,25 @@ import {VESSELS, VESSEL_LABEL, tonnes} from "./theme.js";
 const fmtDay = d3.utcFormat("%a %d %b %Y");
 
 /**
- * Stacked area of a per-vessel series over time.
- * data: long rows {date, vessel_type, value}; one tooltip lists every vessel type at the date.
+ * Stacked area of a categorical series over time (vessel types by default).
+ * data: long rows {date, [series], value}; one tooltip lists every key at the date.
+ * keys/labels/color/series switch it to another categorisation (e.g. goods families).
  */
-export function stackedArea(data, {pal, width, height = 340, yLabel = "tonnes / day"}) {
-  const byDate = d3.rollups(data, (v) => Object.fromEntries(v.map((d) => [d.vessel_type, d.value])), (d) => +d.date)
-    .map(([t, o]) => ({date: new Date(t), ...o, total: VESSELS.reduce((s, k) => s + (o[k] ?? 0), 0)}));
+export function stackedArea(data, {pal, width, height = 340, yLabel = "tonnes / day",
+  keys = VESSELS, labels = VESSEL_LABEL, color = pal.color, series = "vessel_type"}) {
+  const byDate = d3.rollups(data, (v) => Object.fromEntries(v.map((d) => [d[series], d.value])), (d) => +d.date)
+    .map(([t, o]) => ({date: new Date(t), ...o, total: keys.reduce((s, k) => s + (o[k] ?? 0), 0)}));
   return Plot.plot({
     width,
     height,
     marginLeft: 56,
-    color: pal.color,
+    color,
     y: {grid: true, label: yLabel, tickFormat: tonnes},
     x: {label: null},
     marks: [
-      Plot.areaY(data, {x: "date", y: "value", fill: "vessel_type", order: VESSELS, curve: "monotone-x", fillOpacity: 0.85}),
+      Plot.areaY(data, {x: "date", y: "value", fill: series, order: keys, curve: "monotone-x", fillOpacity: 0.85}),
       // 2px surface-coloured gap between stacked bands
-      Plot.lineY(data, Plot.stackY2({x: "date", y: "value", z: "vessel_type", order: VESSELS, stroke: "var(--theme-background)", strokeWidth: 1.5, curve: "monotone-x"})),
+      Plot.lineY(data, Plot.stackY2({x: "date", y: "value", z: series, order: keys, stroke: "var(--theme-background)", strokeWidth: 1.5, curve: "monotone-x"})),
       Plot.ruleY([0], {stroke: pal.border}),
       Plot.ruleX(byDate, Plot.pointerX({x: "date", stroke: pal.ink2, strokeWidth: 1})),
       Plot.tip(byDate, Plot.pointerX({
@@ -32,7 +34,7 @@ export function stackedArea(data, {pal, width, height = 340, yLabel = "tonnes / 
         title: (d) => [
           fmtDay(d.date),
           `${tonnes(d.total)}  total`,
-          ...VESSELS.map((k) => `${tonnes(d[k])}  ${VESSEL_LABEL[k]}`)
+          ...keys.map((k) => `${tonnes(d[k])}  ${labels[k]}`)
         ].join("\n")
       }))
     ]

@@ -4,6 +4,7 @@ import polars as pl
 import pytest
 
 from commodity_pulse import marts
+from commodity_pulse.schemas import SUPPLY_DAILY_SCHEMA
 from tests.factories import make_daily
 
 START = date(2025, 1, 1)
@@ -101,3 +102,50 @@ def test_kpis_week_on_week() -> None:
     assert k["last7"]["tanker"]["tonnes"] == pytest.approx(70.0)
     assert k["last7"]["tanker"]["wow_pct"] == pytest.approx(0.0)
     assert k["last7"]["tanker"]["yoy_pct"] == pytest.approx(0.0)
+
+
+def _supply(days: int, tonnes: dict[tuple[str, str], float], start: date = START) -> pl.DataFrame:
+    """``supply_daily`` rows: the same tonnes per (locode, family) on each of ``days`` days."""
+    rows = [
+        (start + timedelta(d), "sea", locode, "tanker", family, t, 2022, 2024)
+        for d in range(days)
+        for (locode, family), t in tonnes.items()
+    ]
+    return pl.DataFrame(rows, schema=SUPPLY_DAILY_SCHEMA, orient="row")
+
+
+SUMMARY = pl.DataFrame(
+    {"family": ["crude_oil"], "ratio_p10": [0.5], "ratio_median": [0.8], "ratio_p90": [1.25]}
+)
+
+
+def test_supply_national_sums_ports_fills_days_and_bands() -> None:
+    supply = _supply(40, {("FRMRS", "crude_oil"): 60.0, ("FRLEH", "crude_oil"): 40.0})
+    supply = pl.concat([supply, _supply(40, {("FRMRS", "lng"): 10.0})])
+    supply = supply.filter(pl.col("date") != START + timedelta(days=10))  # a missing day
+    out = marts.supply_national(supply, SUMMARY)
+
+    crude = out.filter(pl.col("family") == "crude_oil")
+    assert crude.height == 40  # the missing day is back, as null
+    assert crude["tonnes"][10] is None
+    last = crude.row(-1, named=True)
+    assert last["tonnes"] == last["avg28"] == pytest.approx(100.0)
+    # official figure between E / p90 and E / p10
+    assert last["avg28_official_low"] == pytest.approx(80.0)
+    assert last["avg28_official_high"] == pytest.approx(200.0)
+    lng = out.filter(pl.col("family") == "lng")
+    assert lng["avg28_official_low"].null_count() == lng.height  # no backtest for LNG
+
+
+def test_supply_kpis_energy_families_only() -> None:
+    supply = _supply(
+        400,
+        {("FRMRS", "crude_oil"): 10.0, ("FRMRS", "coal"): 2.0, ("FRMRS", "other_dry_bulk"): 5.0},
+    )
+    national = marts.supply_national(supply, SUMMARY)
+    k = marts.supply_kpis(national, end=START + timedelta(days=396))
+    assert set(k) == {"crude_oil", "coal"}
+    assert k["crude_oil"]["tonnes"] == pytest.approx(70.0)
+    assert k["crude_oil"]["wow_pct"] == pytest.approx(0.0)
+    assert k["crude_oil"]["yoy_pct"] == pytest.approx(0.0)
+    assert k["crude_oil"]["anomaly"] is None  # flat series: no spread, so no z-score

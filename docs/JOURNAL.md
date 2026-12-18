@@ -14,7 +14,7 @@ v2: daily supply of raw and critical materials (energy first), major metropolita
 - [x] 4. Port profiles (`profiles.py`)
 - [x] 5. Daily estimate by goods family (`estimate.py`)
 - [x] 6. Backtest against published figures (`backtest.py`)
-- [ ] 7. Dashboard: national supply by goods family, port pages, alerts
+- [x] 7. Dashboard: national supply by goods family, port pages, alerts
 - [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in)
 
 Parked from v1: revision analysis to tune `provisional_days`, PortWatch chokepoints,
@@ -291,4 +291,59 @@ seasonality-aware anomalies.
   with its traceback, and raises `RefreshError` (an `ExceptionGroup`) at the end, naming the
   failed sources. The CLI exits non-zero, so `run` still stops before check and marts. In
   CI, no snapshot is saved and nothing is deployed that day. 1 test (51 in all).
-- Profile lag (Nantes coal): question restated, still open.
+- Profile lag (Nantes coal): keep the 3-year pool. The lag stays visible in the per-port
+  check on the dashboard (phase 7).
+
+---
+
+## Phase 7: Dashboard (2026-12-18)
+
+**Review decisions (start of phase)**
+- Phase 6 accepted. Profile lag: keep the 3-year pool.
+- Alerts on the dashboard only (no GitHub issue yet). Port views on a new page for the 7 port
+  authorities; the PortWatch terminal page stays. Goods families get their own palette.
+
+**Built**
+- `marts.supply_national`: gold, one row per day and family over the 7 ports, with 7/28-day
+  averages, the year-ago value, the anomaly flag and `avg28_official_low/high` (the backtest
+  band applied to the 28-day average). `marts.supply_kpis` → `kpis.json["supply"]`: last 7
+  settled days per energy family, week-on-week, year-on-year, flag.
+- Refactors, no behaviour change: `complete_grid(by=...)`, the anomaly rule moved to
+  `_add_anomaly` (ports and families share it), the week comparison to `_week_change`.
+- Web: `supply.md` (Energy supply: tiles with alert badges, stacked area by family, unusual-week
+  episodes, estimate vs official with bands), `supply-port.md` (Port supply: family mix over
+  time, DiDo goods mix per year for tankers and bulk carriers, annual check on a log scale).
+  Loaders for the new gold tables; `stackedArea` takes any categorisation (default unchanged).
+- Methodology page and README describe v2. 2 tests (53 in all).
+- Checked in Chrome (puppeteer-core), light and dark: no console or cell errors on the new
+  pages or on Overview, Quarterly check and Port detail.
+
+**Concepts**
+- *Episodes from daily flags*: consecutive flagged days merge into one episode (start, end,
+  peak z), which reads better than one row per day.
+- *Log scale for ratios*: 50% and 200% are equally far from 100%, so under- and
+  over-estimates look symmetric. <https://observablehq.com/plot/features/scales#continuous-scales>
+- *Colour validation in stacking order*: what matters is which colours touch. The greys of the
+  residual families sit between coal and LNG, so green and yellow (too close for protanopes in
+  dark mode) never touch.
+
+**Data finding**
+- 2–7 December 2026: every family down 50–90% at once, port calls still ~35/day (vs ~50), then a
+  714 kt catch-up on 8 December. All four energy tiles show "Unusual week". Ships calling but
+  not unloading points to a stoppage at the ports, or to a PortWatch gap in cargo estimates.
+  Not verified; later PortWatch revisions will tell.
+
+**Decisions**
+- Energy families get violet, aqua, yellow, green; residual families are greys. Aqua and
+  yellow also mean container and general cargo on vessel pages: only 8 validated hues exist,
+  and the two schemes never share a page.
+- The band is applied to the 28-day average, the daily quantity closest to the monthly totals
+  it was measured on. Tiles show the 7-day figure without a band (bands were not measured on
+  weeks).
+- `supply_port.parquet` sums vessel types per port and family in the loader; the 28-day average
+  is computed in DuckDB in the browser, like the terminal page.
+
+**Open questions**
+- Alerts: once the flags have run for a while, open a GitHub issue from `daily.yml`?
+- Phase 8 (road freight) next, or LNG via GIE ALSI first (the LNG estimate is 52–67% of DiDo
+  at every port)?

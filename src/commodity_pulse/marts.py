@@ -6,6 +6,7 @@ from typing import Any
 import polars as pl
 
 from commodity_pulse.schemas import VESSEL_TYPES, max_date
+from commodity_pulse.scope import ENERGY
 
 # Eurostat reports by port authority, while PortWatch splits authorities into terminals.
 # PortWatch portid → Eurostat UN/LOCODE of the authority that reports its traffic.
@@ -44,14 +45,14 @@ BASELINE_DAYS = 91
 YOY_LAG_DAYS = 364  # 52 weeks keeps weekdays aligned
 
 
-def complete_grid(daily: pl.DataFrame) -> pl.DataFrame:
-    """Give every port one row per calendar day; missing days stay null (never faked as zero).
+def complete_grid(daily: pl.DataFrame, by: str = "portid") -> pl.DataFrame:
+    """Give every ``by`` group one row per calendar day; missing days stay null (never zero).
 
     Row-based rolling windows downstream rely on this contiguity.
     """
     days = daily.select(pl.date_range(pl.col("date").min(), pl.col("date").max(), "1d"))
-    grid = daily.select("portid").unique().join(days, how="cross")
-    return grid.join(daily, on=["portid", "date"], how="left").sort("portid", "date")
+    grid = daily.select(by).unique().join(days, how="cross")
+    return grid.join(daily, on=[by, "date"], how="left").sort(by, "date")
 
 
 def france_daily(daily: pl.DataFrame) -> pl.DataFrame:
@@ -74,18 +75,43 @@ def france_daily(daily: pl.DataFrame) -> pl.DataFrame:
 def port_daily(daily: pl.DataFrame) -> pl.DataFrame:
     """Per-port daily imports with rolling averages and a z-score anomaly flag.
 
-    The anomaly compares the 7-day average with the mean/std of the 7-day averages over the
-    preceding ``BASELINE_DAYS`` (shifted by 7 days so the current week is not in its own baseline).
+    See ``_add_anomaly`` for the flag.
     """
-    avg7 = pl.col("avg7")
-    baseline = avg7.shift(7).rolling_mean(BASELINE_DAYS, min_samples=60).over("portid")
-    spread = avg7.shift(7).rolling_std(BASELINE_DAYS, min_samples=60).over("portid")
     return (
         complete_grid(daily)
         .select("date", "portid", "portcalls", *IMPORT_COLS)
         .pipe(_add_rolling, by="portid", col="import")
-        .with_columns(zscore=pl.when(spread > 0).then((avg7 - baseline) / spread))
-        .with_columns(anomaly=pl.col("zscore").abs() >= ANOMALY_Z)
+        .pipe(_add_anomaly, by="portid")
+    )
+
+
+def supply_national(supply: pl.DataFrame, summary: pl.DataFrame) -> pl.DataFrame:
+    """National daily supply per goods family (scope ports, sea), with averages, flags and bands.
+
+    Args:
+        supply: Gold ``supply_daily``.
+        summary: Gold ``backtest_summary`` (error bands per family).
+
+    Returns:
+        One row per day and family: date, family, tonnes, avg7, avg28, avg7_ly, zscore,
+        anomaly, avg28_official_low, avg28_official_high. The last two are where national
+        official imports (all ports and modes) per day have been, given the 28-day average,
+        in 80% of past months; null for families without a backtest.
+    """
+    bands = summary.select("family", low_divisor="ratio_p90", high_divisor="ratio_p10")
+    return (
+        supply.group_by("date", "family")
+        .agg(pl.col("tonnes_est").sum().alias("tonnes"))
+        .pipe(complete_grid, by="family")
+        .pipe(_add_rolling, by="family", col="tonnes")
+        .pipe(_add_anomaly, by="family")
+        .join(bands, on="family", how="left")
+        .with_columns(
+            avg28_official_low=pl.col("avg28") / pl.col("low_divisor"),
+            avg28_official_high=pl.col("avg28") / pl.col("high_divisor"),
+        )
+        .drop("low_divisor", "high_divisor")
+        .sort("family", "date")
     )
 
 
@@ -171,26 +197,7 @@ def kpis(
     """
     latest = max_date(france)
     end = latest - timedelta(days=provisional_days)
-
-    def window_sum(end: date) -> pl.DataFrame:
-        return (
-            france.filter(pl.col("date").is_between(end - timedelta(days=6), end))
-            .group_by("vessel_type")
-            .agg(pl.col("tonnes").sum())
-        )
-
-    current = window_sum(end)
-    previous = window_sum(end - timedelta(days=7)).rename({"tonnes": "prev"})
-    last_year = window_sum(end - timedelta(days=YOY_LAG_DAYS)).rename({"tonnes": "ly"})
-    rows = (
-        current.join(previous, on="vessel_type", how="left")
-        .join(last_year, on="vessel_type", how="left")
-        .with_columns(
-            wow_pct=(pl.col("tonnes") / pl.col("prev") - 1) * 100,
-            yoy_pct=(pl.col("tonnes") / pl.col("ly") - 1) * 100,
-        )
-        .sort("vessel_type")
-    )
+    rows = _week_change(france, "vessel_type", end).drop("prev", "ly")
     return {
         "latest_date": latest.isoformat(),
         "window_start": (end - timedelta(days=6)).isoformat(),
@@ -202,6 +209,60 @@ def kpis(
         "ports_active_90d": ports.filter(pl.col("avg_import") > 0).height,
         "last7": {r.pop("vessel_type"): r for r in rows.to_dicts()},
     }
+
+
+def supply_kpis(national: pl.DataFrame, end: date) -> dict[str, dict[str, Any]]:
+    """Energy families' last 7 days to ``end`` vs the week before and the same week last year.
+
+    Args:
+        national: ``supply_national`` mart.
+        end: Last settled day (``kpis(...)["window_end"]``).
+
+    Returns:
+        Per energy family: tonnes, wow_pct, yoy_pct, and zscore/anomaly on ``end``.
+    """
+    energy = national.filter(pl.col("family").is_in(sorted(ENERGY)))
+    flags = energy.filter(pl.col("date") == end).select("family", "zscore", "anomaly")
+    rows = _week_change(energy, "family", end).drop("prev", "ly").join(flags, on="family")
+    return {r.pop("family"): r for r in rows.to_dicts()}
+
+
+def _week_change(df: pl.DataFrame, by: str, end: date) -> pl.DataFrame:
+    """Tonnes over the 7 days to ``end`` per ``by``, with week-on-week and year-on-year change."""
+
+    def window_sum(end: date) -> pl.DataFrame:
+        return (
+            df.filter(pl.col("date").is_between(end - timedelta(days=6), end))
+            .group_by(by)
+            .agg(pl.col("tonnes").sum())
+        )
+
+    previous = window_sum(end - timedelta(days=7)).rename({"tonnes": "prev"})
+    last_year = window_sum(end - timedelta(days=YOY_LAG_DAYS)).rename({"tonnes": "ly"})
+    return (
+        window_sum(end)
+        .join(previous, on=by, how="left")
+        .join(last_year, on=by, how="left")
+        .with_columns(
+            wow_pct=(pl.col("tonnes") / pl.col("prev") - 1) * 100,
+            yoy_pct=(pl.col("tonnes") / pl.col("ly") - 1) * 100,
+        )
+        .sort(by)
+    )
+
+
+def _add_anomaly(df: pl.DataFrame, by: str) -> pl.DataFrame:
+    """Flag days whose 7-day average is at least ``ANOMALY_Z`` std devs from its baseline.
+
+    The baseline is the mean/std of the 7-day averages over the preceding ``BASELINE_DAYS``,
+    shifted by 7 days so the current week is not in its own baseline. Needs ``avg7``.
+    """
+    avg7 = pl.col("avg7")
+    baseline = avg7.shift(7).rolling_mean(BASELINE_DAYS, min_samples=60).over(by)
+    spread = avg7.shift(7).rolling_std(BASELINE_DAYS, min_samples=60).over(by)
+    return df.with_columns(
+        zscore=pl.when(spread > 0).then((avg7 - baseline) / spread)
+    ).with_columns(anomaly=pl.col("zscore").abs() >= ANOMALY_Z)
 
 
 def _add_rolling(df: pl.DataFrame, by: str, col: str) -> pl.DataFrame:
