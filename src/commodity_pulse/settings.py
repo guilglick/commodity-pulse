@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     portwatch_ports_url: str = f"{ARCGIS_BASE}/PortWatch_ports_database/FeatureServer/0/query"
     eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/mar_go_qmc"
     dido_port_goods_url: str = f"{DIDO_BASE}/datafiles/89c4e831-27ae-4fe7-8ff7-d6c82fa4a841/csv"
+    # "Conjoncture mensuelle de l'énergie", file 3.3 Pétrole: national monthly oil imports.
+    dido_oil_monthly_url: str = f"{DIDO_BASE}/datafiles/e7879404-fad6-423f-b9cd-fab9c8771752/csv"
 
     @property
     def raw_dir(self) -> Path:

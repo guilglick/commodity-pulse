@@ -13,7 +13,7 @@ v2: daily supply of raw and critical materials (energy first), major metropolita
 - [x] 3. Scope and goods families
 - [x] 4. Port profiles (`profiles.py`)
 - [x] 5. Daily estimate by goods family (`estimate.py`)
-- [ ] 6. Backtest against published figures
+- [x] 6. Backtest against published figures (`backtest.py`)
 - [ ] 7. Dashboard: national supply by goods family, port pages, alerts
 - [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in)
 
@@ -211,3 +211,84 @@ seasonality-aware anomalies.
 **Open questions**
 - Phase 6: correct the systematic crude shortfall with a calibration factor from the
   backtest, or only show it as an error range?
+
+**Review decisions (2026-12-18)**
+- The shortfall is not corrected: the backtest publishes error bands instead (phase 6).
+- Phase 6 backtests crude oil and refined products only. LNG waits for GIE ALSI, its own phase.
+
+---
+
+## Phase 6: Backtest against published figures (2026-12-18)
+
+**Built**
+- `sources/dido.py`: `parse_oil_imports`, SDES monthly national imports of crude oil
+  (`QIMP_BRUT1`) and refined products (`QIMP_RAFF`), thousand tonnes → tonnes. Silver
+  `energy_imports` (month, family, tonnes): 1,098 rows, 1981-01 → 2026-09.
+- `quality.check_energy_imports`: empty, duplicates, negative tonnes, a family more than 4 months
+  behind.
+- `backtest.py` (pure), three gold tables:
+  - `backtest_monthly`: scope ports' estimate per calendar month vs national official imports.
+  - `backtest_annual`: estimate per port and year vs DiDo inbound tonnes (every family, LNG
+    and coal included).
+  - `backtest_summary`: per family, months, ratio p10/median/p90, MAPE, correlation.
+- 11 tests (49 in all): parser on the real fixture (unpublished month dropped), quality
+  failures, partial months and years skipped, ports summed, inbound only, null ratio when the
+  official figure is 0, band quantiles, empty input.
+
+**Results (93 months, 2019-01 → 2026-09; ratio = estimate / official)**
+
+| Family | p10 | median | p90 | MAPE | corr (all) | corr (2022+) |
+|---|---|---|---|---|---|---|
+| Crude oil | 0.71 | 0.89 | 1.14 | 15% | 0.61 | 0.48 |
+| Refined products | 0.43 | 0.66 | 0.83 | 36% | 0.02 | 0.57 |
+
+- **Crude**: right level, about 11% low. A month can be off by ±25%, mostly timing: a tanker
+  that berths on 31 March is counted in March by PortWatch, possibly in April by customs.
+- **Refined**: the ratio jumps from ~0.45 (2019–2021) to ~0.73 (2022+). That break is why the
+  correlation over the whole period is ~0 while it is 0.57 since 2022. A possible cause is the
+  2022 energy crisis (then the February 2023 EU embargo on Russian products), which moved
+  supply to long-haul tankers into the big ports. Not verified. Refined imports by pipeline,
+  rail and road, or through other ports, are never in the estimate.
+- **Per port, annual**: crude at HAROPA 0.89, Marseille 0.80, Nantes 0.61. Refined
+  0.77–1.04 at every port. **LNG is low everywhere (0.52–0.67)**: PortWatch's draught-based
+  tonnage seems to under-read LNG carriers. GIE ALSI will tell.
+- **Profile lag, a real example**: coal at Nantes-Saint-Nazaire (Cordemais power plant)
+  fell from 1.2 Mt (2022) to 6 kt (2025). The 3-year pool still gives the port a coal share,
+  so the 2025 estimate is 42× the official figure. This is the trade-off chosen in phase 5:
+  pooling is stable but slow when a plant closes.
+
+**Concepts**
+- *Backtest*: replaying the method on past periods and comparing it with what was later
+  published. It only means something if the method used no data from after each period
+  (here: profiles from earlier years only).
+- *Quantile error bands*: instead of assuming errors are normal, take the empirical 10th and
+  90th percentiles of past ratios. For an estimate E, the official figure was between
+  E / p90 and E / p10 in 80% of past months.
+  <https://docs.pola.rs/api/python/stable/reference/expressions/api/polars.Expr.quantile.html>
+- *Correlation on levels vs on changes*: a level shift (a structural break) can hide good
+  month-to-month tracking, as with refined products before and after 2022.
+
+**Decisions**
+- Only complete months and years are compared. A partial period would look like a shortfall.
+- The estimate keeps only the scope ports by sea, and the official figure covers every port and
+  mode. The gap is kept as is, not forced to match: it is part of what the bands measure.
+- Bands come from all 93 months, measured on the same months they describe (in-sample).
+  Good enough for display. A rolling version is possible if the bands are ever used for alerts.
+- The gold annual table keeps every family, so the port pages (phase 7) can show the check.
+
+**Open questions**
+- Refined bands: measure them on 2022+ only (narrower, closer to today), or on the whole
+  period (wider, includes the break)?
+- Profile lag: should a port's latest DiDo year weigh more (e.g. when a family falls by more
+  than 80% in a year), or keep the 3-year pool and show the lag in the bands?
+- `run` stopped on a Eurostat 500 today (transient). Should one source's outage block the
+  others, or should each source fail separately?
+
+**Review decisions (2026-12-18)**
+- Refined-product bands are measured from 2022-01 only (`backtest.BAND_START`): 57 months,
+  ratio p10/median/p90 = 0.59 / 0.73 / 0.84, MAPE 27%. Crude keeps every month.
+- Each source refreshes on its own: `refresh` tries every selected source, logs each failure
+  with its traceback, and raises `RefreshError` (an `ExceptionGroup`) at the end, naming the
+  failed sources. The CLI exits non-zero, so `run` still stops before check and marts. In
+  CI, no snapshot is saved and nothing is deployed that day. 1 test (51 in all).
+- Profile lag (Nantes coal): question restated, still open.

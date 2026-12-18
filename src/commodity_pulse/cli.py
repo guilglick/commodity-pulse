@@ -28,8 +28,12 @@ def refresh(
     source: pipeline.Source = pipeline.Source.ALL,
     full: Annotated[bool, typer.Option(help="Re-download the full history.")] = False,
 ) -> None:
-    """Fetch new data from the APIs into the silver layer."""
-    pipeline.refresh(get_settings(), source, full)
+    """Fetch new data from the APIs into the silver layer (non-zero exit if a source failed)."""
+    try:
+        pipeline.refresh(get_settings(), source, full)
+    except pipeline.RefreshError as exc:
+        typer.secho(f"{exc.message} (tracebacks logged above)", fg="red", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()

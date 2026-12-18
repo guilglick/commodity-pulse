@@ -5,6 +5,7 @@ import polars as pl
 import pytest
 
 from commodity_pulse import quality
+from commodity_pulse.schemas import ENERGY_IMPORTS_SCHEMA
 from tests.factories import make_daily
 
 START = date(2026, 11, 1)
@@ -45,3 +46,37 @@ def test_eurostat_requires_national_total() -> None:
         }
     )
     assert any("national total" in f for f in quality.check_eurostat(cargo))
+
+
+def energy_imports(months: list[date], family: str = "crude_oil") -> pl.DataFrame:
+    return pl.DataFrame(
+        {"month": months, "family": [family] * len(months), "tonnes": [1.0] * len(months)},
+        schema=ENERGY_IMPORTS_SCHEMA,
+    )
+
+
+def test_healthy_energy_imports_pass() -> None:
+    imports = energy_imports([date(2026, 8, 1), date(2026, 9, 1)])
+    assert quality.check_energy_imports(imports, today=date(2026, 12, 18)) == []
+
+
+@pytest.mark.parametrize(
+    ("imports", "expected"),
+    [
+        (energy_imports([]), "empty"),
+        (energy_imports([date(2026, 9, 1), date(2026, 9, 1)]), "duplicate"),
+        (energy_imports([date(2026, 9, 1)]).with_columns(tonnes=pl.lit(-1.0)), "negative"),
+        (  # one family stopped while the other is current
+            pl.concat(
+                [
+                    energy_imports([date(2026, 9, 1)]),
+                    energy_imports([date(2026, 6, 1)], "refined_products"),
+                ]
+            ),
+            "refined_products stale, latest month 2026-06",
+        ),
+    ],
+)
+def test_energy_imports_failures(imports: pl.DataFrame, expected: str) -> None:
+    failures = quality.check_energy_imports(imports, today=date(2026, 12, 18))
+    assert any(expected in f for f in failures), failures

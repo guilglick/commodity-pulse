@@ -7,6 +7,7 @@ import polars as pl
 
 from commodity_pulse.schemas import (
     DIDO_PORT_GOODS_KEY,
+    ENERGY_IMPORTS_KEY,
     EUROSTAT_CARGO_KEY,
     PORTWATCH_DAILY_KEY,
     max_date,
@@ -74,4 +75,22 @@ def check_dido(port_goods: pl.DataFrame, today: date, max_lag_years: int = 2) ->
         present = set(port_goods.filter(pl.col("year") == latest)["locode"])
         if missing := sorted(p.locode for p in PORTS if p.locode not in present):
             failures.append(f"dido_port_goods: scope ports missing in {latest}: {missing}")
+    return failures
+
+
+def check_energy_imports(imports: pl.DataFrame, today: date, max_lag_months: int = 4) -> list[str]:
+    """Return failure messages for the official monthly energy imports silver table.
+
+    SDES publishes about two months after the month ends; a family whose latest month is more
+    than ``max_lag_months`` behind ``today`` has stopped being updated.
+    """
+    if imports.is_empty():
+        return ["energy_imports: table is empty"]
+    failures = _duplicates(imports, ENERGY_IMPORTS_KEY, "energy_imports")
+    if (n := imports.filter(pl.col("tonnes") < 0).height) > 0:
+        failures.append(f"energy_imports: {n} rows with negative tonnes")
+    latest = imports.group_by("family").agg(pl.col("month").max()).sort("family")
+    for family, month in latest.iter_rows():
+        if (today.year - month.year) * 12 + today.month - month.month > max_lag_months:
+            failures.append(f"energy_imports: {family} stale, latest month {month:%Y-%m}")
     return failures

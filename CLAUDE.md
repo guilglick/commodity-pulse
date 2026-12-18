@@ -9,23 +9,30 @@ Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guil
 ## Architecture (one direction of dependencies; README.md has the full picture)
 
 `cli` → `pipeline` → `sources/{portwatch,eurostat,dido}` (network, via `http`), `storage` (files),
-`quality`, `marts`, `profiles` and `estimate` (pure). `schemas`, `scope` and `settings` are shared leaves.
+`quality`, `marts`, `profiles`, `estimate` and `backtest` (pure). `schemas`, `scope` and
+`settings` are shared leaves.
 - `scope.py`: transport modes, the 7 ports (DiDo LOCODE → PortWatch terminals), goods
   families and which vessel type carries which. Every supply table names them the same way.
 - `sources/*` never touch files; `storage` never touches the network; `quality`, `marts`,
-  `profiles` and `estimate` do no I/O.
+  `profiles`, `estimate` and `backtest` do no I/O.
 - `pipeline` is the only module that combines them; `cli` only parses options and calls it.
 
-`commodity-pulse run` = refresh → check → marts.
+`commodity-pulse run` = refresh → check → marts. Each source refreshes on its own; failures are
+raised together at the end (`pipeline.RefreshError`), so `run` stops before check.
 - `sources/`: PortWatch (ArcGIS, paginated 1000 rows/page, incremental with a 14-day lookback
   because PortWatch revises recent days; its pydantic payload models live in `portwatch.py`) and
   Eurostat `mar_go_qmc` (one TSV call), and SDES DiDo port goods (one CSV, annual, all ports since
-  2000; DiDo goods columns → `scope.Family` in `dido.py`).
+  2000; DiDo goods columns → `scope.Family` in `dido.py`) plus SDES monthly national oil imports
+  (DiDo "Conjoncture mensuelle de l'énergie", file 3.3; the newest listed month is empty until
+  published).
 - `profiles.py`: per scope port and year, each goods family's share of a vessel type's inbound
   tonnes (gold `port_profiles`).
 - `estimate.py`: gold `supply_daily`, PortWatch daily tonnes per scope port and vessel type split
   into goods families with the goods mix pooled over the 3 profile years *before* the day's year
   (no look-ahead). Has a `mode` column (`sea` only so far).
+- `backtest.py`: gold `backtest_monthly` (scope ports vs SDES national monthly crude/refined
+  imports, silver `energy_imports`), `backtest_annual` (per port vs DiDo), `backtest_summary`
+  (per-family ratio p10/median/p90 = error bands; the estimate is never calibrated).
 - `quality.py`: gate. A failure exits non-zero, so the daily job never deploys bad data.
 - `marts.py`: pure polars functions (tested), plus the hand-curated PortWatch terminal → Eurostat
   port-authority mapping (e.g. Fos/Port-de-Bouc → FRMRS).
@@ -40,7 +47,7 @@ Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guil
   DiDo has a `year` only.
 - Units: PortWatch `import*`/`export*` are metric tonnes (estimated), `portcalls*` are counts;
   Eurostat `tonnes` is converted from the API's thousand tonnes in `eurostat.parse_tsv`; DiDo
-  `tonnes` are tonnes.
+  `tonnes` are tonnes; `energy_imports.tonnes` is converted from the file's thousand tonnes.
 
 ## Web and CI
 

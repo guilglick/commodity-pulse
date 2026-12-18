@@ -1,4 +1,5 @@
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -7,10 +8,12 @@ import pytest
 import respx
 
 from commodity_pulse import http
-from commodity_pulse.schemas import PORTWATCH_DAILY_SCHEMA
-from commodity_pulse.sources import eurostat, portwatch
+from commodity_pulse.schemas import ENERGY_IMPORTS_SCHEMA, PORTWATCH_DAILY_SCHEMA
+from commodity_pulse.sources import dido, eurostat, portwatch
 from commodity_pulse.sources.portwatch import ArcGISError
 from tests.factories import daily_record
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 URL = "https://arcgis.test/query"
 
@@ -97,3 +100,20 @@ def test_eurostat_parse_tsv() -> None:
     assert rows["FR", "2025-Q4"]["quarter_start"] == date(2025, 10, 1)
     assert df["direction"].unique().to_list() == ["IN"]
     assert df["tonnes"].dtype == pl.Float64
+
+
+def test_dido_parse_oil_imports() -> None:
+    text = (FIXTURES / "dido" / "conjoncture_petrole.csv").read_text()
+    imports = dido.parse_oil_imports(text)
+    assert imports.schema == ENERGY_IMPORTS_SCHEMA
+    # 2026-10 is listed but not yet published: dropped, not read as zero
+    assert imports["month"].max() == date(2026, 9, 1)
+    assert imports.group_by("family").len().sort("family").rows() == [
+        ("crude_oil", 24),
+        ("refined_products", 24),
+    ]
+    sept = imports.filter(pl.col("month") == date(2026, 9, 1))
+    assert dict(sept.select("family", "tonnes").iter_rows()) == {
+        "crude_oil": pytest.approx(4_019_134.0),  # 4019.134 kt
+        "refined_products": pytest.approx(2_576_704.0),
+    }
