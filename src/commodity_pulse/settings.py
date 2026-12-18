@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DIDO_BASE = "https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1"
 ARCGIS_BASE = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
 
 
@@ -32,6 +33,7 @@ class Settings(BaseSettings):
     portwatch_daily_url: str = f"{ARCGIS_BASE}/Daily_Ports_Data/FeatureServer/0/query"
     portwatch_ports_url: str = f"{ARCGIS_BASE}/PortWatch_ports_database/FeatureServer/0/query"
     eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/mar_go_qmc"
+    dido_port_goods_url: str = f"{DIDO_BASE}/datafiles/89c4e831-27ae-4fe7-8ff7-d6c82fa4a841/csv"
 
     @property
     def raw_dir(self) -> Path:

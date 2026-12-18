@@ -11,8 +11,8 @@ v1 (pipeline + dashboard, deployed 2026-12-08) was built before this journal; se
 v2: daily supply of raw and critical materials (energy first), major metropolitan ports.
 - [x] 2. Data sources survey
 - [x] 3. Scope and goods families
-- [ ] 4. Port profiles (`profiles.py`)
-- [ ] 5. Daily estimate by goods family (`estimate.py`)
+- [x] 4. Port profiles (`profiles.py`)
+- [x] 5. Daily estimate by goods family (`estimate.py`)
 - [ ] 6. Backtest against published figures
 - [ ] 7. Dashboard: national supply by goods family, port pages, alerts
 - [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in)
@@ -136,3 +136,78 @@ seasonality-aware anomalies.
 
 **Open questions**
 - None blocking. Phase 4 adds the DiDo source and the port profiles.
+
+---
+
+## Phase 4: Port profiles (2026-12-13)
+
+**Built**
+- `sources/dido.py`: downloads the latest DiDo port goods CSV and turns it into a long silver
+  table `dido_port_goods` (year, port, direction, family, tonnes): 9,240 rows, 2000–2025.
+- `profiles.py`: gold `port_profiles`, the share of each family in each vessel type's inbound
+  tonnes, per scope port and year.
+- `quality.check_dido`: empty table, duplicates, negative tonnes, stale release (> 2 years),
+  scope ports missing from the latest year.
+- Pipeline: `refresh --source dido` (also part of `all`), check and marts include it.
+- 6 tests (34 in all), on the real fixture and small inline frames.
+
+**What the 2025 profiles say (tanker tonnes)**
+- Marseille-Fos: crude 54%, refined 21%, LNG 20%. HAROPA: crude 64%, refined 24%.
+- Dunkerque: LNG 74%, refined 22%. Nantes-Saint-Nazaire: crude 52%, LNG 41% (Montoir).
+- Bordeaux, La Rochelle, Calais: almost only refined products.
+- Dry bulk: coal 41% at Calais, 25% at Marseille, 23% at Dunkerque; ~0 elsewhere.
+
+**Concepts**
+- *Unpivot (wide → long)*: DiDo has one column per goods type; `unpivot` turns them into rows
+  (one per goods type), which is what group-bys and joins need.
+  <https://docs.pola.rs/api/python/stable/reference/dataframe/api/polars.DataFrame.unpivot.html>
+- *Window expressions*: `sum().over(...)` computes a total per group while keeping every row,
+  so each family's share is one expression with no extra join.
+  <https://docs.pola.rs/user-guide/expressions/window-functions/>
+
+**Decisions**
+- Silver keeps every port, both directions, all years; scope filtering happens in `profiles`.
+- DiDo is downloaded in full on every run (≈ 300 KB), simpler than tracking releases.
+- A share is null (not 0) when the port received nothing by that vessel type: "no data" is
+  different from "none of this family".
+- Profiles are per year; choosing which year(s) to apply to a given day is phase 5's job.
+
+**Open questions**
+- Phase 5: use last year's profile, or an average of the last 2–3 years (more stable,
+  slower to follow changes such as a refinery closing)?
+
+---
+
+## Phase 5: Daily estimate by goods family (2026-12-13)
+
+**Built**
+- `estimate.py`: `pooled_profiles` (goods mix to apply in a year, from the 3 latest DiDo years
+  before it) and `daily_supply` (PortWatch terminals → port, tonnes per vessel type × share).
+- Gold `supply_daily`: 121,590 rows, 2019-01-01 → latest PortWatch day, columns `date`, `mode`,
+  `locode`, `vessel_type`, `family`, `tonnes_est`, `profile_from`, `profile_to`.
+- 4 tests (38 in all): window and no look-ahead, shorter window early on, null share when a
+  vessel type was never used, terminals summed per port, out-of-scope ports dropped, no
+  tonnage lost in the split.
+
+**First comparison with official monthly imports (DiDo energy, France)**
+- Crude oil: the estimate is 67–111% of official imports, mostly 83–91%. Right level and
+  direction; a systematic ~15% shortfall (PortWatch tonnage is itself estimated from ship
+  draught).
+- Refined products: 60–90% of official. Expected to be lower: some refined imports come by
+  pipeline, rail and road, or through ports outside the 7.
+- LNG: no official monthly series in tonnes yet; GIE ALSI data will be the check.
+
+**Concepts**
+- *Look-ahead bias*: using data that was not yet published on the day being estimated makes a
+  backtest look better than reality. Profiles only use years before the day's year.
+- *Pooling vs averaging shares*: summing tonnes over 3 years then dividing weighs each year by
+  its volume, and avoids undefined shares in a year when a port received nothing.
+
+**Decisions**
+- 3-year pooled window (owner's choice), constant `PROFILE_YEARS`.
+- The day's estimate keeps `vessel_type`, so phase 6 can measure errors by vessel type.
+- No ranges (`tonnes_low`/`tonnes_high`) yet: the backtest in phase 6 sizes them.
+
+**Open questions**
+- Phase 6: correct the systematic crude shortfall with a calibration factor from the
+  backtest, or only show it as an error range?

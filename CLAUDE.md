@@ -8,17 +8,24 @@ Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guil
 
 ## Architecture (one direction of dependencies; README.md has the full picture)
 
-`cli` → `pipeline` → `sources/{portwatch,eurostat}` (network, via `http`), `storage` (files),
-`quality` and `marts` (pure). `schemas`, `scope` and `settings` are shared leaves.
+`cli` → `pipeline` → `sources/{portwatch,eurostat,dido}` (network, via `http`), `storage` (files),
+`quality`, `marts`, `profiles` and `estimate` (pure). `schemas`, `scope` and `settings` are shared leaves.
 - `scope.py`: transport modes, the 7 ports (DiDo LOCODE → PortWatch terminals), goods
   families and which vessel type carries which. Every supply table names them the same way.
-- `sources/*` never touch files; `storage` never touches the network; `quality` and `marts` do no I/O.
+- `sources/*` never touch files; `storage` never touches the network; `quality`, `marts`,
+  `profiles` and `estimate` do no I/O.
 - `pipeline` is the only module that combines them; `cli` only parses options and calls it.
 
 `commodity-pulse run` = refresh → check → marts.
 - `sources/`: PortWatch (ArcGIS, paginated 1000 rows/page, incremental with a 14-day lookback
   because PortWatch revises recent days; its pydantic payload models live in `portwatch.py`) and
-  Eurostat `mar_go_qmc` (one TSV call).
+  Eurostat `mar_go_qmc` (one TSV call), and SDES DiDo port goods (one CSV, annual, all ports since
+  2000; DiDo goods columns → `scope.Family` in `dido.py`).
+- `profiles.py`: per scope port and year, each goods family's share of a vessel type's inbound
+  tonnes (gold `port_profiles`).
+- `estimate.py`: gold `supply_daily`, PortWatch daily tonnes per scope port and vessel type split
+  into goods families with the goods mix pooled over the 3 profile years *before* the day's year
+  (no look-ahead). Has a `mode` column (`sea` only so far).
 - `quality.py`: gate. A failure exits non-zero, so the daily job never deploys bad data.
 - `marts.py`: pure polars functions (tested), plus the hand-curated PortWatch terminal → Eurostat
   port-authority mapping (e.g. Fos/Port-de-Bouc → FRMRS).
@@ -29,9 +36,11 @@ Live site: https://guilglick.github.io/commodity-pulse/ · Repo: github.com/guil
 - `data/silver/`: typed tables upserted on the keys in `schemas.py`. The persisted state: CI keeps it
   as the `data-latest` release asset; `run --full` re-downloads it from the APIs.
 - `data/gold/`: marts + `kpis.json`, derived from silver only, always rebuildable with `marts`.
-- Parquet only, atomic writes. Dates are calendar days (PortWatch daily, Eurostat quarterly).
+- Parquet only, atomic writes. Dates are calendar days (PortWatch daily, Eurostat quarterly);
+  DiDo has a `year` only.
 - Units: PortWatch `import*`/`export*` are metric tonnes (estimated), `portcalls*` are counts;
-  Eurostat `tonnes` is converted from the API's thousand tonnes in `eurostat.parse_tsv`.
+  Eurostat `tonnes` is converted from the API's thousand tonnes in `eurostat.parse_tsv`; DiDo
+  `tonnes` are tonnes.
 
 ## Web and CI
 

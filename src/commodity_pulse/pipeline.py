@@ -7,9 +7,11 @@ from enum import StrEnum
 
 import polars as pl
 
-from commodity_pulse import marts, quality, storage
+from commodity_pulse import estimate, marts, profiles, quality, storage
 from commodity_pulse.http import make_client
 from commodity_pulse.schemas import (
+    DIDO_PORT_GOODS_KEY,
+    DIDO_PORT_GOODS_SCHEMA,
     EUROSTAT_CARGO_KEY,
     EUROSTAT_CARGO_SCHEMA,
     PORTS_KEY,
@@ -19,7 +21,7 @@ from commodity_pulse.schemas import (
     max_date,
 )
 from commodity_pulse.settings import Settings
-from commodity_pulse.sources import eurostat, portwatch
+from commodity_pulse.sources import dido, eurostat, portwatch
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +31,7 @@ class Source(StrEnum):
 
     PORTWATCH = "portwatch"
     EUROSTAT = "eurostat"
+    DIDO = "dido"
     ALL = "all"
 
 
@@ -36,6 +39,7 @@ SILVER_TABLES = {
     "ports": ("ports.parquet", PORTS_SCHEMA),
     "daily": ("portwatch_daily.parquet", PORTWATCH_DAILY_SCHEMA),
     "cargo": ("eurostat_port_cargo.parquet", EUROSTAT_CARGO_SCHEMA),
+    "port_goods": ("dido_port_goods.parquet", DIDO_PORT_GOODS_SCHEMA),
 }
 
 
@@ -77,6 +81,14 @@ def refresh(s: Settings, source: Source, full: bool = False) -> None:
             )
             log.info("Eurostat: parsed %d rows → %d total", cargo.height, merged.height)
 
+        if source in (Source.DIDO, Source.ALL):
+            text = dido.fetch_csv(client, s.dido_port_goods_url)
+            s.raw_dir.mkdir(parents=True, exist_ok=True)
+            (s.raw_dir / f"dido_port_goods_{date.today():%Y%m%d}.csv").write_text(text)
+            goods = dido.parse_csv(text)
+            merged = storage.upsert(silver / "dido_port_goods.parquet", goods, DIDO_PORT_GOODS_KEY)
+            log.info("DiDo: parsed %d rows → %d total", goods.height, merged.height)
+
 
 def check(s: Settings, today: date) -> None:
     """Run all silver quality checks.
@@ -88,6 +100,7 @@ def check(s: Settings, today: date) -> None:
     failures = [
         *quality.check_portwatch(t["daily"], t["ports"], today),
         *quality.check_eurostat(t["cargo"]),
+        *quality.check_dido(t["port_goods"], today),
     ]
     if failures:
         raise quality.DataQualityError("\n".join(failures))
@@ -108,6 +121,11 @@ def build_marts(s: Settings, today: date) -> None:
         marts.quarterly_compare(t["daily"], t["ports"], t["cargo"]),
     )
     storage.write_table(gold / "eurostat_port_cargo.parquet", t["cargo"])
+    port_profiles = profiles.port_profiles(t["port_goods"])
+    storage.write_table(gold / "port_profiles.parquet", port_profiles)
+    storage.write_table(
+        gold / "supply_daily.parquet", estimate.daily_supply(t["daily"], port_profiles)
+    )
     headline = marts.kpis(france, ports, today, s.provisional_days)
     (gold / "kpis.json").write_text(json.dumps(headline, indent=2))
     log.info("Gold marts written to %s", gold)

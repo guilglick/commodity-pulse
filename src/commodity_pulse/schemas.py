@@ -53,3 +53,41 @@ EUROSTAT_CARGO_SCHEMA = pl.Schema(
     }
 )
 EUROSTAT_CARGO_KEY = ("locode", "cargo", "direction", "period")
+
+DIDO_PORT_GOODS_SCHEMA = pl.Schema(
+    {
+        "year": pl.Int32,
+        "locode": pl.String,
+        "direction": pl.String,  # "in" | "out"
+        "family": pl.String,  # scope.Family
+        "tonnes": pl.Float64,
+    }
+)
+DIDO_PORT_GOODS_KEY = ("locode", "year", "direction", "family")
+
+# Gold: each scope port's inbound goods mix per vessel type and year.
+PORT_PROFILE_SCHEMA = pl.Schema(
+    {
+        "year": pl.Int32,
+        "locode": pl.String,
+        "vessel_type": pl.String,
+        "family": pl.String,
+        "tonnes": pl.Float64,
+        "share": pl.Float64,  # of the vessel type's tonnes; null when the port had none
+    }
+)
+
+# Gold: estimated daily arrivals per scope port and goods family. One row per day, mode, port
+# and family; profile_from/profile_to name the DiDo years whose goods mix split the tonnes.
+SUPPLY_DAILY_SCHEMA = pl.Schema(
+    {
+        "date": pl.Date,
+        "mode": pl.String,  # scope.Mode
+        "locode": pl.String,
+        "vessel_type": pl.String,
+        "family": pl.String,  # scope.Family
+        "tonnes_est": pl.Float64,  # null when the profile has no share for this vessel type
+        "profile_from": pl.Int32,
+        "profile_to": pl.Int32,
+    }
+)

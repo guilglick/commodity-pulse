@@ -5,7 +5,13 @@ from datetime import date, timedelta
 
 import polars as pl
 
-from commodity_pulse.schemas import EUROSTAT_CARGO_KEY, PORTWATCH_DAILY_KEY, max_date
+from commodity_pulse.schemas import (
+    DIDO_PORT_GOODS_KEY,
+    EUROSTAT_CARGO_KEY,
+    PORTWATCH_DAILY_KEY,
+    max_date,
+)
+from commodity_pulse.scope import PORTS
 
 
 class DataQualityError(RuntimeError):
@@ -45,4 +51,27 @@ def check_eurostat(cargo: pl.DataFrame) -> list[str]:
         failures.append(f"eurostat_port_cargo: {n} rows with negative tonnes")
     if "FR" not in set(cargo["locode"]):
         failures.append("eurostat_port_cargo: national total (locode FR) missing")
+    return failures
+
+
+def check_dido(port_goods: pl.DataFrame, today: date, max_lag_years: int = 2) -> list[str]:
+    """Return failure messages for the DiDo port goods silver table.
+
+    DiDo is released once a year, around August, for the year before: data more than
+    ``max_lag_years`` behind ``today`` means a release was missed.
+    """
+    if port_goods.is_empty():
+        return ["dido_port_goods: table is empty"]
+    failures = _duplicates(port_goods, DIDO_PORT_GOODS_KEY, "dido_port_goods")
+    if (n := port_goods.filter(pl.col("tonnes") < 0).height) > 0:
+        failures.append(f"dido_port_goods: {n} rows with negative tonnes")
+    latest = port_goods["year"].max()
+    if not isinstance(latest, int):
+        failures.append("dido_port_goods: no years")
+    elif latest < today.year - max_lag_years:
+        failures.append(f"dido_port_goods: stale, latest year {latest}")
+    else:
+        present = set(port_goods.filter(pl.col("year") == latest)["locode"])
+        if missing := sorted(p.locode for p in PORTS if p.locode not in present):
+            failures.append(f"dido_port_goods: scope ports missing in {latest}: {missing}")
     return failures
