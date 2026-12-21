@@ -57,8 +57,9 @@ def _is_transient_arcgis(exc: BaseException) -> bool:
 
 # ArcGIS reports rate limiting (429) and overload as HTTP 200 with an error body, which
 # `http.get` cannot see. The quota is shared by all users (10k request units per minute) and the
-# server asks to retry after 60 s, hence backoff of ~15, 30, 60, 60 s.
-@stamina.retry(on=_is_transient_arcgis, attempts=5, wait_initial=15.0, wait_max=60.0)
+# server asks to retry after 60 s, hence backoff of ~15, 30, 60, 60 s. stamina's default total
+# budget (45 s) would cut that short, so it is raised.
+@stamina.retry(on=_is_transient_arcgis, attempts=5, timeout=300.0, wait_initial=15.0, wait_max=60.0)
 def _fetch_page(
     client: httpx.Client, url: str, params: dict[str, str | int]
 ) -> ArcGISQueryResponse:
