@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import polars as pl
+import stamina
 from pydantic import BaseModel
 
 from commodity_pulse import http
@@ -17,6 +18,10 @@ log = logging.getLogger(__name__)
 
 class ArcGISError(RuntimeError):
     """ArcGIS returned HTTP 200 with an ``error`` object in the body."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(f"ArcGIS error {code}: {message}")
+        self.code = code
 
 
 class _ErrorBody(BaseModel):
@@ -39,11 +44,27 @@ class ArcGISQueryResponse(BaseModel):
     def records(self) -> list[dict[str, Any]]:
         """Return attribute dicts, raising :class:`ArcGISError` on an error payload."""
         if self.error is not None:
-            raise ArcGISError(f"ArcGIS error {self.error.code}: {self.error.message}")
+            raise ArcGISError(self.error.code, self.error.message)
         return [f.attributes for f in self.features]
 
 
 PAGE_SIZE = 1000  # the service's maxRecordCount
+
+
+def _is_transient_arcgis(exc: BaseException) -> bool:
+    return isinstance(exc, ArcGISError) and exc.code in http.RETRYABLE_STATUS
+
+
+# ArcGIS reports rate limiting (429) and overload as HTTP 200 with an error body, which
+# `http.get` cannot see. The quota is shared by all users (10k request units per minute) and the
+# server asks to retry after 60 s, hence backoff of ~15, 30, 60, 60 s.
+@stamina.retry(on=_is_transient_arcgis, attempts=5, wait_initial=15.0, wait_max=60.0)
+def _fetch_page(
+    client: httpx.Client, url: str, params: dict[str, str | int]
+) -> ArcGISQueryResponse:
+    page = ArcGISQueryResponse.model_validate_json(http.get(client, url, params).content)
+    page.records()  # raises on an error body, so the retry sees it
+    return page
 
 
 def paged_query(
@@ -64,7 +85,7 @@ def paged_query(
             "resultRecordCount": PAGE_SIZE,
             "f": "json",
         }
-        page = ArcGISQueryResponse.model_validate_json(http.get(client, url, params).content)
+        page = _fetch_page(client, url, params)
         records = page.records()
         yield from records
         log.debug("PortWatch page offset=%d rows=%d", offset, len(records))

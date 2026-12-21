@@ -43,6 +43,25 @@ def test_arcgis_error_payload_raises(client: httpx.Client) -> None:
 
 
 @respx.mock
+def test_arcgis_error_payload_not_retried(client: httpx.Client) -> None:
+    route = respx.get(URL).respond(200, json={"error": {"code": 400, "message": "Invalid query"}})
+    with pytest.raises(ArcGISError):
+        list(portwatch.paged_query(client, URL, "bad"))
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_arcgis_rate_limit_in_body_is_retried(client: httpx.Client) -> None:
+    # ArcGIS signals rate limiting as HTTP 200 with an error body (seen in CI, 2026-12-21).
+    rate_limited = httpx.Response(
+        200, json={"error": {"code": 429, "message": "Unable to perform query. Too many requests."}}
+    )
+    route = respx.get(URL).mock(side_effect=[rate_limited, _page([{"i": 0}], more=False)])
+    assert [r["i"] for r in portwatch.paged_query(client, URL, "1=1")] == [0]
+    assert route.call_count == 2
+
+
+@respx.mock
 def test_http_retries_transient_errors(client: httpx.Client) -> None:
     route = respx.get(URL).mock(side_effect=[httpx.Response(503), httpx.Response(200, text="ok")])
     assert http.get(client, URL).text == "ok"

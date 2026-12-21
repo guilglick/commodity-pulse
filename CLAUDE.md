@@ -72,6 +72,8 @@ Node is installed user-space: non-interactive shells need `export PATH="$HOME/.l
 
 - **PortWatch's newest ~3 days arrive heavily under-counted**, then get revised. KPIs and overview charts
   stop at `window_end` = latest − `CP_PROVISIONAL_DAYS` (3, a heuristic; bronze snapshots let you measure it).
+- ArcGIS reports errors, rate limiting (429) included, as **HTTP 200 with an `error` body**, so
+  HTTP-level retries never see them. `portwatch._fetch_page` retries transient body codes itself.
 - PortWatch LOCODEs look like `"FR BAY"` (normalised to `FRBAY`) and are sometimes null.
 - Eurostat `rep_mar` looks like `FR_1FRDKK` → `FRDKK`. `FR` = national total, kept. `FR_1` = coastline aggregate, dropped.
   `mar_go_qm_fr` returns 413 (too big), so use `mar_go_qmc` with key `Q.THS_T..IN.`.
