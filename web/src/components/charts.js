@@ -2,7 +2,10 @@
 // a crosshair tooltip that lists every series at the hovered date.
 import * as Plot from "npm:@observablehq/plot";
 import * as d3 from "npm:d3";
-import {VESSELS, VESSEL_LABEL, COUNTRY, tonnes} from "./theme.js";
+import * as Inputs from "npm:@observablehq/inputs";
+import {html} from "npm:htl";
+import {resize} from "observablehq:stdlib";
+import {VESSELS, VESSEL_LABEL, VESSEL_HINT, COUNTRY, tonnes, delta, swatch, legend} from "./theme.js";
 
 const fmtDay = d3.utcFormat("%a %d %b %Y");
 
@@ -22,8 +25,8 @@ export function stackedArea(data, {pal, width, height = 340}) {
     x: {label: null},
     marks: [
       Plot.areaY(data, {x: "date", y: "value", fill: "vessel_type", order: VESSELS, curve: "monotone-x", fillOpacity: 0.85}),
-      // 2px surface-coloured gap between stacked bands
-      Plot.lineY(data, Plot.stackY2({x: "date", y: "value", z: "vessel_type", order: VESSELS, stroke: "var(--theme-background)", strokeWidth: 1.5, curve: "monotone-x"})),
+      // Surface-coloured gap between stacked bands; none above the top one, which it would hide when thin
+      Plot.lineY(data.filter((d) => d.vessel_type !== VESSELS.at(-1)), Plot.stackY2({x: "date", y: "value", z: "vessel_type", order: VESSELS, stroke: "var(--theme-background)", strokeWidth: 1.5, curve: "monotone-x"})),
       Plot.ruleY([0], {stroke: pal.border}),
       Plot.ruleX(byDate, Plot.pointerX({x: "date", stroke: pal.ink2, strokeWidth: 1})),
       Plot.tip(byDate, Plot.pointerX({
@@ -144,5 +147,101 @@ export function portMap(ports, {pal, colors, countries, width}) {
         ].join("\n")
       }))
     ]
+  });
+}
+
+// ---------- Blocks shared by the overview and the country page ----------
+// week: one entry of kpis.last7; daily: rows of country_daily for one country (or "EUR"), oldest first.
+
+/** Headline figure: tonnes of the week, against the week before and a year ago. */
+export function headline(week, end) {
+  return html`<div class="hero">
+  <span class="value">${tonnes(week.total.tonnes)}</span>
+  <span class="label">unloaded in the 7 days to ${d3.utcFormat("%d %b")(end)}</span>
+  ${delta(week.total.wow_pct, "vs previous week")}
+  ${delta(week.total.yoy_pct, "vs same week last year")}
+</div>`;
+}
+
+/** One tile per vessel type, with the 7-day average since `since` as a sparkline. */
+export function vesselTiles(week, daily, {pal, since}) {
+  const spark = (v) => daily.filter((d) => d.vessel_type === v && d.date >= since && d.avg7 != null).map((d) => ({date: d.date, value: d.avg7}));
+  return html`<div class="grid grid-cols-4">${VESSELS.map((v) => html`<div class="card tile">
+  <div class="label">${swatch(pal.vessel[v])}${VESSEL_LABEL[v]}</div>
+  <div class="value">${tonnes(week[v].tonnes)}</div>
+  ${delta(week[v].yoy_pct, "YoY")}
+  <div class="spark">${resize((width) => sparkline(spark(v), {color: pal.vessel[v], width}))}</div>
+  <div class="hint">${VESSEL_HINT[v]}</div>
+</div>`)}</div>`;
+}
+
+/**
+ * Ranking: a line per item with a bar split by vessel type, a trend and the year-on-year change.
+ * items: {name, href (optional), tonnes, [vessel types], trend: rows {date, value}, yoy_pct}, biggest first.
+ */
+export function rankedBars(items, {pal}) {
+  const share = (x) => `${(100 * x) / (items[0].tonnes || 1)}%`;
+  return html`<ol class="ranking">${items.map((c) => html`<li>
+    <span>${c.href ? html`<a href=${c.href}>${c.name}</a>` : c.name}</span>
+    <span class="bar">${VESSELS.map((v) => html`<i style="width: ${share(c[v])}; background: ${pal.vessel[v]}" title="${c.name}, ${VESSEL_LABEL[v]}: ${tonnes(c[v])}"></i>`)}</span>
+    <b>${tonnes(c.tonnes)}</b>
+    <span class="trend">${sparkline(c.trend, {color: pal.ink2, width: 120, height: 28})}</span>
+    ${delta(c.yoy_pct, "YoY")}
+  </li>`)}</ol>`;
+}
+
+/** Filters of `dailyHistory`; the value is {period, smooth, focus}. */
+export function historyFilters() {
+  return Inputs.form({
+    period: Inputs.radio(["3 months", "1 year", "3 years", "All"], {label: "Period", value: "1 year"}),
+    smooth: Inputs.radio(["7-day", "28-day"], {label: "Smoothing", value: "28-day"}),
+    focus: Inputs.select(["total", ...VESSELS], {label: "Year-on-year focus", value: "total", format: (v) => VESSEL_LABEL[v]})
+  }, {template: (inputs) => html`<div class="filters">${Object.values(inputs)}</div>`});
+}
+
+/** Daily imports by vessel type, this year against the year before, and the weekly totals table. */
+export function dailyHistory(daily, {pal, period, smooth, focus}) {
+  const days = {"3 months": 91, "1 year": 365, "3 years": 3 * 365, All: Infinity}[period];
+  const start = days === Infinity ? daily[0].date : d3.utcDay.offset(daily.at(-1).date, -days);
+  const shown = daily.filter((d) => d.date >= start && VESSELS.includes(d.vessel_type));
+  const average = smooth === "7-day" ? "avg7" : "avg28";
+  const stacked = shown.filter((d) => d[average] != null).map((d) => ({...d, value: d[average]}));
+  return html`<div class="card">
+  <h2>Daily imports by vessel type</h2>
+  <h3>${smooth} rolling average, tonnes per day</h3>
+  ${legend(VESSELS, pal.vessel)}
+  ${resize((width) => stackedArea(stacked, {pal, width}))}
+</div>
+<div class="card">
+  <h2>${VESSEL_LABEL[focus]}: this year vs the year before</h2>
+  <h3>28-day rolling average, compared with the same weekday 52 weeks earlier</h3>
+  ${resize((width) => versusLastYear(yearOnYear(daily, focus, start), {pal, color: focus === "total" ? pal.ink : pal.vessel[focus], width}))}
+</div>
+<details>
+  <summary>Weekly totals table</summary>
+  ${weeklyTotals(shown)}
+</details>`;
+}
+
+/** The 28-day average of one vessel type against the same date 52 weeks earlier. */
+function yearOnYear(daily, vesselType, start) {
+  const series = daily.filter((d) => d.vessel_type === vesselType && d.avg28 != null);
+  const byTime = new Map(series.map((d) => [+d.date, d.avg28]));
+  return series
+    .filter((d) => d.date >= start)
+    .map((d) => ({date: d.date, current: d.avg28, lastYear: byTime.get(+d3.utcDay.offset(d.date, -364))}))
+    .filter((d) => d.lastYear != null);
+}
+
+/** Table of tonnes per calendar week, so every charted value can be read without hovering. */
+function weeklyTotals(daily) {
+  const weekly = d3.rollups(daily, (v) => d3.sum(v, (d) => d.tonnes), (d) => +d3.utcMonday.floor(d.date), (d) => d.vessel_type)
+    .map(([w, vs]) => ({week: new Date(w), ...Object.fromEntries(vs)}))
+    .sort((a, b) => b.week - a.week);
+  return Inputs.table(weekly, {
+    columns: ["week", ...VESSELS],
+    header: {week: "Week of", ...VESSEL_LABEL},
+    format: {week: d3.utcFormat("%d %b %Y"), ...Object.fromEntries(VESSELS.map((v) => [v, tonnes]))},
+    rows: 12
   });
 }

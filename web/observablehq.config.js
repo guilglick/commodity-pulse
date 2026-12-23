@@ -5,6 +5,7 @@ export default {
   style: "style.css",
   pages: [
     {name: "Overview", path: "/"},
+    {name: "Country", path: "/country"},
     {name: "Port detail", path: "/port"},
     {name: "Methodology", path: "/about"}
   ],
@@ -13,7 +14,7 @@ export default {
   // Top bar: brand + the main pages, so navigation stays visible with the sidebar folded.
   header: `<a class="brand" href="./">⚓ CommodityPulse</a>
 <nav class="topnav">
-  <a href="./">Overview</a><a href="./port">Port detail</a><a href="./about">Methodology</a>
+  <a href="./">Overview</a><a href="./country">Country</a><a href="./port">Port detail</a><a href="./about">Methodology</a>
 </nav>`,
   pager: false,
   // Sidebar folded by default: Framework opens it on wide screens unless this session chose otherwise.
