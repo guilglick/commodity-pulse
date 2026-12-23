@@ -76,7 +76,7 @@ const span = {x1: (d) => d3.utcDay.offset(d.week_end, -6), x2: (d) => d3.utcDay.
 // A 1px gap between bars, unless they are so thin that it would hide them
 const gap = (width) => (width / shown.length > 4 ? {insetLeft: 0.5, insetRight: 0.5} : {});
 const middle = (d) => d3.utcDay.offset(d.week_end, -3);
-const long = shown.flatMap((d) => VESSELS.map((v) => ({week_end: d.week_end, vessel_type: v, value: d[v]})));
+const long = shown.flatMap((d) => VESSELS.map((v) => ({week_end: d.week_end, vessel_type: v, value: d[v]})).filter((d) => d.value > 0));
 ```
 
 <div class="card">
@@ -89,7 +89,7 @@ const long = shown.flatMap((d) => VESSELS.map((v) => ({week_end: d.week_end, ves
     y: {grid: true, label: "tonnes / week", tickFormat: tonnes},
     x: {label: null},
     marks: [
-      Plot.rectY(long, {...span, y: "value", fill: "vessel_type", order: VESSELS, ...gap(width)}),
+      Plot.rectY(long, {...span, y: "value", fill: "vessel_type", stroke: (d) => pal.line[d.vessel_type], strokeWidth: 0.5, order: VESSELS, ...gap(width)}),
       Plot.ruleY([0], {stroke: pal.border}),
       Plot.tip(shown, Plot.pointerX({x: middle, y: "total", title: (d) => [
         `Week to ${day(d.week_end)}`,

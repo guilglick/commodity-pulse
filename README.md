@@ -63,7 +63,7 @@ Tests mock HTTP with `respx` and never touch the network.
 
 ## Known data behaviour
 
-- PortWatch publishes with a lag of about 4 days, and the **newest ~3 days come in far below
-  normal**, then get revised. Headline KPIs and overview charts stop at the last settled day
-  (`CP_PROVISIONAL_DAYS`, default 3). Bronze snapshots are kept, so you can measure the real
-  revision pattern and tune this value.
+- PortWatch publishes with a lag of about 4 days, then revises the tonnes of recent days, up or down.
+  Headline KPIs and overview charts stop at the last settled day (`CP_PROVISIONAL_DAYS`, default 3, not
+  yet verified). The daily job keeps each day's raw download for 90 days (artifact `portwatch-raw`) to
+  measure the revisions.

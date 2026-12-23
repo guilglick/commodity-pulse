@@ -1,6 +1,6 @@
 // Shared palette, labels and formatting.
 // Colours follow the vessel type (the entity), never its rank, on every page.
-// Light/dark steps come from the validated reference palette (see the dataviz skill).
+// The owner chose the palette. The dark theme lightens navy and red, which vanish on dark cards.
 import * as d3 from "npm:d3";
 
 // Ro-ro is left out of the dashboard: PortWatch misses most ferry freight (0.5% of tonnes in 2025).
@@ -30,14 +30,18 @@ export const COUNTRY = {
   PRT: "Portugal", ROU: "Romania", SVN: "Slovenia", SWE: "Sweden"
 };
 
-const LIGHT = {tanker: "#257de0", dry_bulk: "#f47230", container: "#00b894", general_cargo: "#f2a600"};
-const DARK = {tanker: "#338ced", dry_bulk: "#e76624", container: "#00a888", general_cargo: "#d28e05"};
+const LIGHT = {tanker: "#001427", dry_bulk: "#D98324", container: "#A40606", general_cargo: "#FBF2C0"};
+const DARK = {...LIGHT, tanker: "#4A7FB0", container: "#C93030"};
+// Lines and outlines: cream on white needs a darker edge to be seen
+const LIGHT_LINE = {...LIGHT, general_cargo: "#B09A3C"};
 
 export function palette(dark) {
   const c = dark ? DARK : LIGHT;
   return {
     vessel: c,
-    other: dark ? "#6b6b6b" : "#a3a3a3",
+    line: dark ? DARK : LIGHT_LINE,
+    other: "#b5b5b5",
+    past: dark ? "#6b6b6b" : "#a3a3a3", // the year before
     sea: dark ? "#0f1720" : "#eef4fa",
     land: dark ? "#1c1c1c" : "#f7f7f5",
     covered: dark ? "#2a2a2a" : "#ffffff", // land of the countries followed
@@ -60,12 +64,11 @@ export function tonnes(x) {
 
 export const pct = (x) => (x == null || !Number.isFinite(x) ? "–" : `${x > 0 ? "+" : ""}${d3.format(".1f")(x)}%`);
 
-/** Signed delta chip; ±1% counts as flat. Higher imports are neither good nor bad, only up/down. */
+/** Signed delta chip, in grey: more imports are neither good nor bad. ±1% counts as flat. */
 export function delta(x, vs) {
-  const cls = x == null || !Number.isFinite(x) || Math.abs(x) < 1 ? "flat" : x > 0 ? "up" : "down";
-  const arrow = cls === "up" ? "▲" : cls === "down" ? "▼" : "■";
+  const arrow = x == null || !Number.isFinite(x) || Math.abs(x) < 1 ? "■" : x > 0 ? "▲" : "▼";
   const span = document.createElement("span");
-  span.className = `delta ${cls}`;
+  span.className = "delta";
   span.textContent = `${arrow} ${pct(x)} ${vs}`;
   return span;
 }

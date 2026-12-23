@@ -40,8 +40,9 @@ Node is installed user-space: non-interactive shells need `export PATH="$HOME/.l
 
 ## Gotchas learned the hard way
 
-- **PortWatch's newest ~3 days arrive heavily under-counted**, then get revised. KPIs and overview charts
-  stop at `window_end` = latest − `CP_PROVISIONAL_DAYS` (3, a heuristic; bronze snapshots let you measure it).
+- PortWatch revises the **tonnes** of recent days, up or down; port calls did not move (France, December 2026).
+  KPIs and overview charts stop at `window_end` = latest − `CP_PROVISIONAL_DAYS` (3, unverified). The daily job
+  keeps raw downloads for 90 days (artifact `portwatch-raw`) to measure it.
 - ArcGIS reports errors, rate limiting (429) included, as **HTTP 200 with an `error` body**, so
   HTTP-level retries never see them. `portwatch._fetch_page` retries transient body codes itself.
 - PortWatch LOCODEs look like `"FR BAY"` (normalised to `FRBAY`) and are sometimes null.
@@ -56,8 +57,9 @@ Node is installed user-space: non-interactive shells need `export PATH="$HOME/.l
 
 ## Design rules for the dashboard
 
-Vessel-type colours are fixed everywhere (tanker blue, dry bulk orange, container aqua, general cargo
-yellow, ro-ro magenta; dark-mode steps in `theme.js`), validated for colour-blindness. The map uses at most
+Vessel-type colours are fixed everywhere (owner's palette: tanker `#001427`, dry bulk `#D98324`, container
+`#A40606`, general cargo `#FBF2C0`; `theme.js` lightens navy and red in dark mode, and has darker `line` steps for
+cream on white), checked for colour-blindness. The map uses at most
 3 hues + grey "Other". Every chart has a legend, a crosshair/tooltip and a table view. No dual axes.
 Ro-ro is not shown (PortWatch captures ~0.5% of ferry freight; totals still include it). Layout:
 top bar with the main pages (`header` in `observablehq.config.js`), sidebar 200px and folded by

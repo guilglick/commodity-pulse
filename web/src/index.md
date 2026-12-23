@@ -24,7 +24,7 @@ const portsTable = sql`
 
 ```js
 const pal = palette(dark);
-// Charts stop at the last settled day: the newest days are still being filled in by PortWatch
+// Charts stop at the last settled day: PortWatch may still revise the newest days
 const latest = new Date(kpis.window_end);
 const europe = rows(europeTable).filter((d) => d.date <= latest);
 const k = kpis.last7.EUR;
@@ -79,7 +79,7 @@ const countries = topojson.feature(world, world.objects.countries).features;
 
 <div>${vesselTiles(k, europe, {pal, since: sparkStart})}</div>
 
-<p class="muted" style="font-size:12px">Headline figures leave out the ${provisionalDays} newest days, which PortWatch is still filling in. Year-on-year compares with the same 7 days 52 weeks earlier (weekday-aligned). Ro-ro ferries are left out (PortWatch misses most ferry freight); the totals still include what it captures. Cargo shipped from one EU port to another counts as unloaded too.</p>
+<p class="muted" style="font-size:12px">Headline figures leave out the ${provisionalDays} newest days, which PortWatch may still revise. Year-on-year compares with the same 7 days 52 weeks earlier (weekday-aligned). Ro-ro ferries are left out (PortWatch misses most ferry freight); the totals still include what it captures. Cargo shipped from one EU port to another counts as unloaded too.</p>
 
 ```js
 const trends = d3.group(rows(await sql`

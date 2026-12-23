@@ -65,7 +65,7 @@ def kpis(countries: pl.DataFrame, end: date, today: date) -> dict[str, Any]:
 
     Args:
         countries: ``country_daily`` mart.
-        end: Last settled day; newer days are still being filled in by PortWatch.
+        end: Last settled day; PortWatch may still revise newer days.
         today: Run date, for ``generated_on`` and the data lag.
 
     Returns:

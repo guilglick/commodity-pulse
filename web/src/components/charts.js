@@ -24,9 +24,11 @@ export function stackedArea(data, {pal, width, height = 340}) {
     y: {grid: true, label: "tonnes / day", tickFormat: tonnes},
     x: {label: null},
     marks: [
-      Plot.areaY(data, {x: "date", y: "value", fill: "vessel_type", order: VESSELS, curve: "monotone-x", fillOpacity: 0.85}),
+      Plot.areaY(data, {x: "date", y: "value", fill: "vessel_type", order: VESSELS, curve: "monotone-x"}),
       // Surface-coloured gap between stacked bands; none above the top one, which it would hide when thin
       Plot.lineY(data.filter((d) => d.vessel_type !== VESSELS.at(-1)), Plot.stackY2({x: "date", y: "value", z: "vessel_type", order: VESSELS, stroke: "var(--theme-background)", strokeWidth: 1.5, curve: "monotone-x"})),
+      // Outline of the top band: cream would fade into a white card
+      Plot.lineY(byDate, {x: "date", y: "total", stroke: pal.line[VESSELS.at(-1)], strokeWidth: 1, curve: "monotone-x"}),
       Plot.ruleY([0], {stroke: pal.border}),
       Plot.ruleX(byDate, Plot.pointerX({x: "date", stroke: pal.ink2, strokeWidth: 1})),
       Plot.tip(byDate, Plot.pointerX({
@@ -58,7 +60,7 @@ export function versusLastYear(data, {pal, color, width, height = 260}) {
     y: {grid: true, label: "tonnes / day (28-day avg)", tickFormat: tonnes},
     x: {label: null},
     marks: [
-      Plot.lineY(data, {x: "date", y: "lastYear", stroke: pal.other, strokeWidth: 2, curve: "monotone-x"}),
+      Plot.lineY(data, {x: "date", y: "lastYear", stroke: pal.past, strokeWidth: 2, curve: "monotone-x"}),
       Plot.lineY(data, {x: "date", y: "current", stroke: color, strokeWidth: 2, curve: "monotone-x"}),
       Plot.dot([last], {x: "date", y: "current", r: 4, fill: color, stroke: "var(--theme-background)", strokeWidth: 2}),
       Plot.text([last], {x: "date", y: "current", text: () => "This year", dx: 8, lineAnchor: now, textAnchor: "start", fill: pal.ink}),
@@ -130,8 +132,8 @@ export function portMap(ports, {pal, colors, countries, width}) {
       Plot.geo(countries, {fill: (d) => (covered.has(d.properties.name) ? pal.covered : pal.land), stroke: pal.border, strokeWidth: 0.5}),
       Plot.dot(active, {
         x: "lon", y: "lat", r: (d) => Math.max(2, radius(d.total)),
-        fill: (d) => colors[d.group], fillOpacity: 0.82,
-        stroke: pal.covered, strokeWidth: 1, sort: {channel: "r", order: "descending"}
+        fill: (d) => colors[d.group], fillOpacity: 0.5, // see-through, so overlapping ports stay visible
+        stroke: (d) => colors[d.group], strokeWidth: 1.25, sort: {channel: "r", order: "descending"}
       }),
       // One text mark per label, so each sits just above its own bubble
       ...labelledPorts(active, narrow ? 4 : 9, narrow ? 6 : 3).map((p) => Plot.text([p], {
@@ -178,7 +180,7 @@ export function vesselTiles(week, daily, {pal, since}) {
   <div class="label">${swatch(pal.vessel[v])}${VESSEL_LABEL[v]}</div>
   <div class="value">${tonnes(week[v].tonnes)}</div>
   ${delta(week[v].yoy_pct, "YoY")}
-  <div class="spark">${resize((width) => sparkline(spark(v), {color: pal.vessel[v], width}))}</div>
+  <div class="spark">${resize((width) => sparkline(spark(v), {color: pal.line[v], width}))}</div>
   <div class="hint">${VESSEL_HINT[v]}</div>
 </div>`)}</div>`;
 }
@@ -191,7 +193,7 @@ export function rankedBars(items, {pal}) {
   const share = (x) => `${(100 * x) / (items[0].tonnes || 1)}%`;
   return html`<ol class="ranking">${items.map((c) => html`<li>
     <span>${c.href ? html`<a href=${c.href}>${c.name}</a>` : c.name}</span>
-    <span class="bar">${VESSELS.map((v) => html`<i style="width: ${share(c[v])}; background: ${pal.vessel[v]}" title="${c.name}, ${VESSEL_LABEL[v]}: ${tonnes(c[v])}"></i>`)}</span>
+    <span class="bar">${VESSELS.map((v) => html`<i style="width: ${share(c[v])}; background: ${pal.vessel[v]}; box-shadow: inset 0 0 0 1px ${pal.line[v]}" title="${c.name}, ${VESSEL_LABEL[v]}: ${tonnes(c[v])}"></i>`)}</span>
     <b>${tonnes(c.tonnes)}</b>
     <span class="trend">${sparkline(c.trend, {color: pal.ink2, width: 120, height: 28})}</span>
     ${delta(c.yoy_pct, "YoY")}
@@ -223,7 +225,7 @@ export function dailyHistory(daily, {pal, period, smooth, focus}) {
 <div class="card">
   <h2>${VESSEL_LABEL[focus]}: this year vs the year before</h2>
   <h3>28-day rolling average, compared with the same weekday 52 weeks earlier</h3>
-  ${resize((width) => versusLastYear(yearOnYear(daily, focus, start), {pal, color: focus === "total" ? pal.ink : pal.vessel[focus], width}))}
+  ${resize((width) => versusLastYear(yearOnYear(daily, focus, start), {pal, color: focus === "total" ? pal.ink : pal.line[focus], width}))}
 </div>
 <details>
   <summary>Weekly totals table</summary>

@@ -41,7 +41,8 @@ about 0.5% of the official ro-ro tonnes at Calais and Dunkerque, the two ports w
    comparisons. Year-on-year compares with the same 7 days 52 weeks earlier, so weekdays line up.
 5. This site is rebuilt as static files. Filtering runs in your browser with DuckDB-WASM.
 
-The newest 3 days arrive far below their final level and are then revised, so figures and charts stop before them.
+PortWatch revises the tonnes of recent days, up or down, so figures and charts leave out the newest 3 days. How
+long the figures take to settle is still being measured.
 
 ## Caveats
 

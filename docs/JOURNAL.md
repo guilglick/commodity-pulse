@@ -25,14 +25,14 @@ v3: a simple overview of maritime inflows into Europe, from PortWatch only (refo
 - [x] 11. Europe data: large ArcGIS pages, country list, `country_daily` / `port_weekly` / `kpis`
 - [x] 12. Home page: map of port activity in Europe, visual style inspired by eu-power-map
 - [x] 13. Country page (the KPIs France has today) and a lighter port page; methodology
+- [ ] 14. Check `provisional_days` against the daily raw downloads (analysis from mid-January 2027)
 
 Later, once the overview is in place:
 - Goods-family breakdown per EU27 country (national splits from Eurostat energy data)
 - LNG flows from GIE ALSI: daily per-terminal data (send-out, inventory, ship unloadings)
   across EU LNG terminals; pins down the LNG family that PortWatch tanker tonnage cannot isolate
 
-Parked from v1: revision analysis to tune `provisional_days`, PortWatch chokepoints,
-seasonality-aware anomalies.
+Parked from v1: PortWatch chokepoints, seasonality-aware anomalies.
 
 ---
 
@@ -640,3 +640,25 @@ LNG m3 → t at roughly 1 t per 1,360 m3 of gas.
 
 **Open questions**
 - `provisional_days` (3) was chosen for France. Is it right for the other countries?
+
+---
+
+## Phase 14: How long do figures take to settle? (2026-12-23), start
+
+**Found** (French downloads of 8 and 18 December, compared with 23 December)
+- We believed the newest ~3 days arrive far too low and are then revised up. This is **not what the data
+  shows**: 2-4 December looked low on 8 December and are still as low. It was the start of the real dip of
+  2-7 December, taken for missing data.
+- Port calls did not change at all. Tonnes did, in both directions: single days were off by up to 57%
+  on 8 December and 14% on 18 December. In tonnes, the largest changes were on days 4
+  and 6 days old in the first download, and on the newest day in the second: no clear pattern yet.
+- 7-day total against its value today: +1.6% and +2.8% with no cut-off, -1.0% and +2.7% with 3 days.
+  The cut-off brings little here, but two downloads of one country prove nothing for the 22.
+
+**Built**
+- The daily job keeps each raw download for 90 days (artifact `portwatch-raw`).
+- The site, README and CLAUDE.md no longer say that the newest days arrive too low.
+
+**To do**
+- With about 14 daily downloads (mid-January 2027): the 7-day error per country for cut-offs of 0 to 7 days,
+  then choose `provisional_days`.

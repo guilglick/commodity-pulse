@@ -6,12 +6,10 @@
   --sans-serif: system-ui, -apple-system, "Segoe UI", sans-serif;
   --ink-2: #666666;
   --grid: #e7e7e7;
-  --up: #006c10;
-  --down: #c62f30;
   --card: #ffffff;
   --card-border: #e6e6e3;
   --page: #f6f6f4;
-  --accent: #257de0;
+  --accent: #001427;
   --observablehq-header-height: 2.5rem;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,16 +18,18 @@
     --theme-background-alt: #141414;
     --ink-2: #9c9c9c;
     --grid: #303030;
-    --up: #53c556;
-    --down: #eb6263;
     --card: #141414;
     --card-border: #262626;
     --page: #0b0b0b;
-    --accent: #338ced;
+    --accent: #7fb0dc;
   }
 }
 
 html, body { background: var(--page); }
+:root { --theme-foreground-focus: var(--accent); }
+input { accent-color: var(--accent); }
+/* The light accent is close to the text colour, so links need their underline */
+#observablehq-main a[href] { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
 body { font-family: var(--sans-serif); }
 :root { --theme-background: var(--card); }  /* charts draw their surface gaps in the card colour */
 @media (prefers-color-scheme: dark) { :root { --theme-background: var(--card); } }
@@ -89,11 +89,8 @@ h1 + .subtitle, .subtitle { color: var(--ink-2); margin-top: 0.5rem; max-width: 
 .tile .value { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
 .tile .hint { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
 .tile .spark { margin: 6px -2px 0; }
-.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
-.delta { font-size: 13px; font-weight: 600; margin-right: 0.5rem; }
-.delta.up { color: var(--up); }
-.delta.down { color: var(--down); }
-.delta.flat { color: var(--ink-2); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.delta { color: var(--ink-2); font-size: 13px; font-weight: 600; margin-right: 0.5rem; }
 
 /* One filter row above the charts */
 .filters { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; padding: 0.6rem 1rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 24px; width: fit-content; max-width: 100%; box-sizing: border-box; }

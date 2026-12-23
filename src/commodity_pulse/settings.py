@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         countries: ISO3 codes to follow (the 22 EU countries with a coast).
         history_start: First day downloaded by a full refresh.
         lookback_days: Days re-fetched on incremental runs (PortWatch revises recent days).
-        provisional_days: Newest days left out of headline KPIs while still incomplete.
+        provisional_days: Newest days left out of headline KPIs, as PortWatch may revise them.
         http_timeout: Per-request timeout in seconds.
     """
 

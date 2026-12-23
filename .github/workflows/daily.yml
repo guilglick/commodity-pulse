@@ -50,6 +50,13 @@ jobs:
           uv run commodity-pulse run
           ${{ (inputs.full || steps.restore.outputs.found != 'true') && '--full' || '' }}
 
+      # One download per day, to measure how PortWatch revises recent days (`provisional_days`)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portwatch-raw
+          path: data/raw
+          retention-days: 90
+
       - name: Save silver snapshot
         run: |
           tar -czf "$SNAPSHOT" data/silver
