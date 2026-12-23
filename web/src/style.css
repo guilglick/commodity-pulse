@@ -29,7 +29,7 @@ html, body { background: var(--page); }
 :root { --theme-foreground-focus: var(--accent); }
 input { accent-color: var(--accent); }
 /* The light accent is close to the text colour, so links need their underline */
-#observablehq-main a[href] { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+#observablehq-main a[href]:not(.observablehq-header-anchor) { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
 body { font-family: var(--sans-serif); }
 :root { --theme-background: var(--card); }  /* charts draw their surface gaps in the card colour */
 @media (prefers-color-scheme: dark) { :root { --theme-background: var(--card); } }
