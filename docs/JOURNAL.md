@@ -24,7 +24,7 @@ v3: a simple overview of maritime inflows into Europe, from PortWatch only (refo
   (kept at the git tag `v2-energy`)
 - [x] 11. Europe data: large ArcGIS pages, country list, `country_daily` / `port_weekly` / `kpis`
 - [x] 12. Home page: map of port activity in Europe, visual style inspired by eu-power-map
-- [ ] 13. Country page (the KPIs France has today) and a lighter port page; methodology
+- [x] 13. Country page (the KPIs France has today) and a lighter port page; methodology
 
 Later, once the overview is in place:
 - Goods-family breakdown per EU27 country (national splits from Eurostat energy data)
@@ -610,3 +610,33 @@ LNG m3 → t at roughly 1 t per 1,360 m3 of gas.
 **Open questions**
 - The port page still reads `port_daily`, so the full site build fails until phase 13.
 - Clicking a bubble should open the port (or country) page once phase 13 has rewritten them.
+
+---
+
+## Phase 13: Country and port pages (2026-12-23)
+
+**Built**
+- Port page on `port_weekly`, for all 313 ports: weekly bars by vessel type, port calls, key figures.
+- Country page: what France had (headline, vessel tiles, daily chart, year against year), for each of
+  the 22 countries, plus its 10 main ports of the week.
+- `charts.js` holds the blocks the overview and the country page share, so each exists once.
+- Links: map bubbles and the ports table open the port page, the ranking opens the country page.
+- Methodology page and README describe Europe.
+
+**Checked**
+- Le Havre's figures recomputed separately from `port_weekly`; country totals equal the sum of their ports.
+- The overview looked the same before and after moving its blocks to `charts.js` (screenshots compared).
+
+**Concepts**
+- *Reactive cells*: each code block of a Framework page reruns when a value it uses changes, so
+  picking another country refreshes the queries and charts without any event code.
+  <https://observablehq.com/framework/reactivity>
+
+**Decisions**
+- The port page is weekly only: a single port gets few ships, so its daily series is mostly noise.
+  The "unusual week" signal went with it.
+- On a touch screen a tap on the map shows the tooltip and does not open the port page; the table
+  below has the links.
+
+**Open questions**
+- `provisional_days` (3) was chosen for France. Is it right for the other countries?

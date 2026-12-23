@@ -1,7 +1,8 @@
 # CommodityPulse ⚓
 
-Daily monitor of **France's seaborne imports** by vessel type (tankers, dry bulk, containers, general
-cargo) at 32 French ports, being extended to all of Europe.
+Daily monitor of **Europe's seaborne imports** by vessel type (tankers, dry bulk, containers, general
+cargo) at 313 ports in the 22 EU countries with a coast, since January 2023: a port map, a country
+ranking, and a page per country and per port.
 
 - **IMF PortWatch**: daily AIS-based import estimates per port and vessel type (ArcGIS REST API)
 
@@ -25,7 +26,7 @@ GitHub Actions (daily 07:00 UTC)
 | `src/commodity_pulse/portwatch.py` | PortWatch client: ArcGIS pagination, retries, parsing |
 | `src/commodity_pulse/storage.py` | Parquet upsert (atomic writes), bronze dumps |
 | `src/commodity_pulse/quality.py` | Data-quality gate |
-| `src/commodity_pulse/marts.py` | Gold tables: rolling averages, YoY, anomalies, KPIs |
+| `src/commodity_pulse/marts.py` | Gold tables: country daily series, port weekly totals, KPIs |
 | `web/` | Observable Framework site (`src/*.md` pages, `src/data/*.py` loaders, `src/components/`) |
 | `.github/workflows/` | `ci.yml` (lint/type/test), `daily.yml` (refresh → deploy) |
 
@@ -33,7 +34,7 @@ GitHub Actions (daily 07:00 UTC)
 
 ```bash
 uv sync
-uv run commodity-pulse run --full     # first time: full history (~3 min, ~93k rows)
+uv run commodity-pulse run --full     # first time: full history (~1.5 min, ~450k rows)
 uv run commodity-pulse run            # daily: re-fetches the last 14 days, upserts
 uv run commodity-pulse --help         # refresh / check / marts individually
 

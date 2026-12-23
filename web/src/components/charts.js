@@ -48,6 +48,8 @@ export function stackedArea(data, {pal, width, height = 340}) {
  */
 export function versusLastYear(data, {pal, color, width, height = 260}) {
   const last = data.at(-1);
+  // The higher label sits above its line end and the lower one below, so they never overlap
+  const [now, before] = last?.current >= last?.lastYear ? ["bottom", "top"] : ["top", "bottom"];
   return Plot.plot({
     width,
     height,
@@ -59,8 +61,8 @@ export function versusLastYear(data, {pal, color, width, height = 260}) {
       Plot.lineY(data, {x: "date", y: "lastYear", stroke: pal.other, strokeWidth: 2, curve: "monotone-x"}),
       Plot.lineY(data, {x: "date", y: "current", stroke: color, strokeWidth: 2, curve: "monotone-x"}),
       Plot.dot([last], {x: "date", y: "current", r: 4, fill: color, stroke: "var(--theme-background)", strokeWidth: 2}),
-      Plot.text([last], {x: "date", y: "current", text: () => "This year", dx: 8, textAnchor: "start", fill: pal.ink}),
-      Plot.text([last], {x: "date", y: "lastYear", text: () => "Year before", dx: 8, textAnchor: "start", fill: pal.ink2}),
+      Plot.text([last], {x: "date", y: "current", text: () => "This year", dx: 8, lineAnchor: now, textAnchor: "start", fill: pal.ink}),
+      Plot.text([last], {x: "date", y: "lastYear", text: () => "Year before", dx: 8, lineAnchor: before, textAnchor: "start", fill: pal.ink2}),
       Plot.ruleX(data, Plot.pointerX({x: "date", stroke: pal.ink2})),
       Plot.tip(data, Plot.pointerX({
         x: "date",
@@ -105,7 +107,7 @@ function labelledPorts(ports, count, gap) {
 }
 
 /**
- * Bubble map of ports, framed on the ports given.
+ * Bubble map of ports, framed on the ports given; a mouse click opens the port under the pointer.
  * ports: rows {portname, iso3, lat, lon, total, [vessel types], portcalls, group}; `group` is a key of `colors`.
  * countries: GeoJSON features named as in COUNTRY.
  */
@@ -114,7 +116,7 @@ export function portMap(ports, {pal, colors, countries, width}) {
   const active = ports.filter((d) => d.total > 0);
   const radius = d3.scaleSqrt([0, d3.max(active, (d) => d.total)], [0, narrow ? 20 : 40]);
   const covered = new Set(Object.values(COUNTRY));
-  return Plot.plot({
+  const chart = Plot.plot({
     width,
     height: narrow ? width * 1.15 : Math.min(760, width * 0.72),
     margin: 0,
@@ -148,6 +150,12 @@ export function portMap(ports, {pal, colors, countries, width}) {
       }))
     ]
   });
+  chart.addEventListener("input", () => { chart.style.cursor = chart.value ? "pointer" : ""; });
+  chart.addEventListener("click", (event) => {
+    // A tap only shows the tooltip: on a phone it is the one way to read it
+    if (chart.value && event.pointerType !== "touch") location.href = `./port?id=${chart.value.portid}`;
+  });
+  return chart;
 }
 
 // ---------- Blocks shared by the overview and the country page ----------

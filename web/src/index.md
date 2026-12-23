@@ -62,13 +62,16 @@ const countries = topojson.feature(world, world.objects.countries).features;
     ${legend(MAP_KEYS, mapColors, {...VESSEL_LABEL, other: "Other"})}
     ${resize((width) => portMap(mapped, {pal, colors: mapColors, countries, width}))}
   </div>
-  <p class="muted">Bubble area shows tonnes; colour shows the vessel type that unloaded the most. Not on the map: ${atlantic.length} ports in the Canaries, Madeira and the Azores (${tonnes(d3.sum(atlantic, (p) => p.total))}).</p>
+  <p class="muted">Bubble area shows tonnes; colour shows the vessel type that unloaded the most. Click a bubble for the port's detail. Not on the map: ${atlantic.length} ports in the Canaries, Madeira and the Azores (${tonnes(d3.sum(atlantic, (p) => p.total))}).</p>
   <details>
     <summary>All ports table</summary>
     ${Inputs.table(ports, {
       columns: ["portname", "country", "total", ...VESSELS, "portcalls"],
       header: {portname: "Port", country: "Country", portcalls: "Port calls", ...VESSEL_LABEL},
-      format: Object.fromEntries(["total", ...VESSELS].map((c) => [c, tonnes])),
+      format: {
+        portname: (name, i, data) => html`<a href="./port?id=${data[i].portid}">${name}</a>`,
+        ...Object.fromEntries(["total", ...VESSELS].map((c) => [c, tonnes]))
+      },
       select: false
     })}
   </details>
@@ -86,13 +89,13 @@ const trends = d3.group(rows(await sql`
   ORDER BY date`), (d) => d.iso3);
 const ranking = d3.sort(Object.keys(COUNTRY), (c) => -kpis.last7[c].total.tonnes).map((iso3) => {
   const week = kpis.last7[iso3];
-  return {iso3, name: COUNTRY[iso3], trend: trends.get(iso3), ...week.total, ...Object.fromEntries(VESSELS.map((v) => [v, week[v].tonnes]))};
+  return {iso3, name: COUNTRY[iso3], href: `./country?id=${iso3}`, trend: trends.get(iso3), ...week.total, ...Object.fromEntries(VESSELS.map((v) => [v, week[v].tonnes]))};
 });
 ```
 
 <div class="card">
   <h2>Countries</h2>
-  <h3>Tonnes unloaded in the 7 days to ${d3.utcFormat("%d %b %Y")(latest)}, with the trend over the last 90 days (7-day average, each on its own scale)</h3>
+  <h3>Tonnes unloaded in the 7 days to ${d3.utcFormat("%d %b %Y")(latest)}, with the trend over the last 90 days (7-day average, each on its own scale). Click a country for its detail.</h3>
   ${legend(VESSELS, pal.vessel)}
   ${rankedBars(ranking, {pal})}
   <details>

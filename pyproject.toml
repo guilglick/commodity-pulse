@@ -1,7 +1,7 @@
 [project]
 name = "commodity-pulse"
 version = "0.2.0"
-description = "Daily monitor of France's seaborne imports (IMF PortWatch)."
+description = "Daily monitor of Europe's seaborne imports (IMF PortWatch)."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

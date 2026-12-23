@@ -1,1 +1,1 @@
-"""CommodityPulse: daily monitor of France's seaborne raw-material imports."""
+"""CommodityPulse: daily monitor of Europe's seaborne imports."""

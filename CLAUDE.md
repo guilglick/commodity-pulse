@@ -1,6 +1,6 @@
 # CommodityPulse: project guide for Claude
 
-Daily monitor of France's seaborne raw-material imports. **Learning project**: the owner wants to
+Daily monitor of Europe's seaborne imports (22 coastal EU countries). **Learning project**: the owner wants to
 understand how an end-to-end data product is built, so explain design choices and trade-offs briefly.
 Global standards in `~/.claude/CLAUDE.md` apply (uv, ruff, mypy strict, pytest, polars, httpx, pydantic).
 
@@ -48,6 +48,7 @@ Node is installed user-space: non-interactive shells need `export PATH="$HOME/.l
 - `.gitignore` uses `/data/` (anchored). Plain `data/` also hid `web/src/data/` loaders. Ruff skips
   gitignored files, so check what is tracked with `git add -n .`.
 - Framework caches loader output and re-runs a loader only when *its file* changes. Run `npm run clean` locally.
+- Framework wraps a bare `${...}` line in a `<p>`, which is capped at 640px. Wrap block content in a `<div>`.
 - Plot: stacked tooltips with `order: [...]` need an explicit `z` channel. Separator lines on stacked
   areas need `stackY2` (`stackY` gives the midline).
 - GitHub Actions: `astral-sh/setup-uv` has no floating major tag past v7. Pin an exact version (`@v10.4.2`).
@@ -69,9 +70,8 @@ journal entry.
 
 ## Status
 
-**v3 in progress: a simple overview of maritime inflows into Europe, from PortWatch only.** Phase
-12 (Europe home page: map, country ranking) is done; phase 13 is under way (port and
-country pages done; links, methodology and README to do). Work is on the local branch `europe-overview`; the
-first daily run after it reaches `main` needs `full`.
+**v3 built, not online yet: a simple overview of maritime inflows into Europe, from PortWatch only.** Phases
+9 to 13 are done, on the local branch `europe-overview`. The first daily run after it reaches `main`
+must be started by hand with `full` (the CI snapshot is France-only).
 Roadmap in `docs/JOURNAL.md`. The removed code (Eurostat, DiDo, goods-family
 estimate, backtest) is at the git tag `v2-energy`.
