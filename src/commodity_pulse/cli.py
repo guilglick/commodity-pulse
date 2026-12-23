@@ -10,7 +10,7 @@ from commodity_pulse import pipeline
 from commodity_pulse.quality import DataQualityError
 from commodity_pulse.settings import get_settings
 
-app = typer.Typer(no_args_is_help=True, help="France seaborne raw-material import monitor.")
+app = typer.Typer(no_args_is_help=True, help="Seaborne import monitor (IMF PortWatch).")
 
 
 @app.callback()
@@ -25,15 +25,10 @@ def _setup(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) ->
 
 @app.command()
 def refresh(
-    source: pipeline.Source = pipeline.Source.ALL,
     full: Annotated[bool, typer.Option(help="Re-download the full history.")] = False,
 ) -> None:
-    """Fetch new data from the APIs into the silver layer (non-zero exit if a source failed)."""
-    try:
-        pipeline.refresh(get_settings(), source, full)
-    except pipeline.RefreshError as exc:
-        typer.secho(f"{exc.message} (tracebacks logged above)", fg="red", err=True)
-        raise typer.Exit(1) from exc
+    """Fetch new PortWatch data into the silver layer."""
+    pipeline.refresh(get_settings(), full)
 
 
 @app.command()
@@ -55,6 +50,6 @@ def marts() -> None:
 @app.command()
 def run(full: bool = False) -> None:
     """Refresh → check → marts, as the daily job does."""
-    refresh(pipeline.Source.ALL, full)
+    refresh(full)
     check()
     marts()

@@ -1,8 +1,9 @@
 """IMF PortWatch (ArcGIS FeatureServer) source: port reference and daily port activity."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date
+from itertools import chain
 from typing import Any
 
 import httpx
@@ -48,7 +49,7 @@ class ArcGISQueryResponse(BaseModel):
         return [f.attributes for f in self.features]
 
 
-PAGE_SIZE = 1000  # the service's maxRecordCount
+PAGE_SIZE = 32_000  # the service's standardMaxRecordCount, allowed with resultType=standard
 
 
 def _is_transient_arcgis(exc: BaseException) -> bool:
@@ -69,51 +70,58 @@ def _fetch_page(
 
 
 def paged_query(
-    client: httpx.Client, url: str, where: str, out_fields: str = "*"
-) -> Iterator[dict[str, Any]]:
-    """Yield every record matching ``where``, following ArcGIS offset pagination.
+    client: httpx.Client, url: str, where: str, out_fields: Iterable[str]
+) -> Iterator[list[dict[str, Any]]]:
+    """Yield pages of records matching ``where``, in ``ObjectId`` order.
 
-    Ordering by ``ObjectId`` keeps pages stable while we walk the offsets.
+    Each page starts after the last ``ObjectId`` seen. Unlike an offset, that stays cheap deep
+    into a large table, and rows added meanwhile cannot shift the pages.
     """
-    offset = 0
+    last_id = -1
     while True:
         params: dict[str, str | int] = {
-            "where": where,
-            "outFields": out_fields,
+            "where": f"{where} AND ObjectId > {last_id}",
+            "outFields": ",".join(["ObjectId", *out_fields]),
             "returnGeometry": "false",
             "orderByFields": "ObjectId",
-            "resultOffset": offset,
+            "resultType": "standard",
             "resultRecordCount": PAGE_SIZE,
             "f": "json",
         }
         page = _fetch_page(client, url, params)
         records = page.records()
-        yield from records
-        log.debug("PortWatch page offset=%d rows=%d", offset, len(records))
+        log.info("PortWatch: page after ObjectId %d, %d rows", last_id, len(records))
+        if records:
+            yield records
+            last_id = records[-1]["ObjectId"]
         if not records or not page.exceededTransferLimit:
             return
-        offset += len(records)
 
 
-def fetch_ports(client: httpx.Client, url: str, iso3: str) -> list[dict[str, Any]]:
-    """Fetch the PortWatch port reference for one country."""
-    return list(paged_query(client, url, f"ISO3='{iso3}'", "portid,portname,LOCODE,lat,lon"))
+def _in_countries(countries: Iterable[str]) -> str:
+    return "ISO3 IN ({})".format(",".join(f"'{c}'" for c in countries))
+
+
+def fetch_ports(client: httpx.Client, url: str, countries: Iterable[str]) -> list[dict[str, Any]]:
+    """Fetch the PortWatch port reference for ``countries`` (ISO3 codes)."""
+    fields = ("portid", "portname", "ISO3", "LOCODE", "lat", "lon")
+    return list(chain.from_iterable(paged_query(client, url, _in_countries(countries), fields)))
 
 
 def fetch_daily(
-    client: httpx.Client, url: str, iso3: str, since: date | None
-) -> list[dict[str, Any]]:
-    """Fetch daily port activity for one country, optionally only from ``since`` onwards."""
-    where = f"ISO3='{iso3}'" + (f" AND date >= '{since.isoformat()}'" if since else "")
-    return list(paged_query(client, url, where))
+    client: httpx.Client, url: str, countries: Iterable[str], since: date
+) -> Iterator[list[dict[str, Any]]]:
+    """Yield pages of daily port activity for ``countries``, from ``since`` onwards."""
+    where = f"{_in_countries(countries)} AND date >= '{since.isoformat()}'"
+    return paged_query(client, url, where, PORTWATCH_DAILY_SCHEMA.names())
 
 
 def parse_ports(records: list[dict[str, Any]]) -> pl.DataFrame:
     """Normalise port records; LOCODE ``"FR BAY"`` becomes ``"FRBAY"``."""
     return (
         pl.DataFrame(records, infer_schema_length=None)
-        .rename({"LOCODE": "locode"})
-        .with_columns(pl.col("locode").str.replace_all(" ", ""))
+        .rename({"LOCODE": "locode", "ISO3": "iso3"})
+        .with_columns(pl.col("locode").cast(pl.String).str.replace_all(" ", ""))
         .select(PORTS_SCHEMA.names())
         .cast(PORTS_SCHEMA)
     )

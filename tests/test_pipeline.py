@@ -1,40 +1,44 @@
+import json
+from collections.abc import Iterator
+from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
-from commodity_pulse import pipeline
+from commodity_pulse import pipeline, portwatch
 from commodity_pulse.settings import Settings
-from commodity_pulse.sources import dido, eurostat, portwatch
+from tests.factories import daily_record
 
-FIXTURES = Path(__file__).parent / "fixtures" / "dido"
-
-
-def _down(*_: object, **__: object) -> str:
-    raise httpx.ConnectError("source is down")
+START = date(2025, 1, 1)
+DAYS = 400
+LATEST = START + timedelta(days=DAYS - 1)
 
 
-def _dido_csv(_: httpx.Client, url: str) -> str:
-    s = Settings()
-    files = {
-        s.dido_port_goods_url: "maritime_port_goods_2026-08.csv",
-        s.dido_oil_monthly_url: "conjoncture_petrole.csv",
-    }
-    return (FIXTURES / files[url]).read_text()
+def test_refresh_check_marts_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fetched_since: list[date] = []
 
+    def fetch_ports(*_: object) -> list[dict[str, Any]]:
+        return [{"portid": "a", "portname": "A", "ISO3": "FRA", "LOCODE": None, "lat": 1, "lon": 2}]
 
-def test_refresh_one_source_failing_does_not_stop_the_others(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(portwatch, "fetch_ports", _down)
-    monkeypatch.setattr(eurostat, "fetch_tsv", _down)
-    monkeypatch.setattr(dido, "fetch_csv", _dido_csv)
-    s = Settings(data_dir=tmp_path)
+    def fetch_daily(
+        _client: httpx.Client, _url: str, _countries: tuple[str, ...], since: date
+    ) -> Iterator[list[dict[str, Any]]]:
+        fetched_since.append(since)
+        days = [START + timedelta(days=i) for i in range(DAYS)]
+        yield [daily_record("a", d, tanker=10.0) for d in days if d >= since]
 
-    with pytest.raises(pipeline.RefreshError) as info:
-        pipeline.refresh(s, pipeline.Source.ALL)
+    monkeypatch.setattr(portwatch, "fetch_ports", fetch_ports)
+    monkeypatch.setattr(portwatch, "fetch_daily", fetch_daily)
+    s = Settings(data_dir=tmp_path, countries=("FRA",), history_start=START)
 
-    assert "portwatch, eurostat" in str(info.value)
-    assert len(info.value.exceptions) == 2
-    assert (s.silver_dir / "dido_port_goods.parquet").exists()
-    assert (s.silver_dir / "energy_imports.parquet").exists()
+    pipeline.refresh(s)
+    pipeline.refresh(s)  # incremental: only the lookback window is fetched again
+    pipeline.check(s, LATEST)
+    pipeline.build_marts(s, LATEST)
+
+    assert fetched_since == [START, LATEST - timedelta(days=s.lookback_days)]
+    assert pipeline.load_silver(s)[1].height == DAYS
+    kpis = json.loads((s.gold_dir / "kpis.json").read_text())
+    assert kpis["last7"]["FRA"]["tanker"]["tonnes"] == pytest.approx(70.0)

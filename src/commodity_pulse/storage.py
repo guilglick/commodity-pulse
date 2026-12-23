@@ -12,7 +12,7 @@ import polars as pl
 def write_bronze(raw_dir: Path, source: str, records: Iterable[dict[str, Any]]) -> Path:
     """Dump raw API records as timestamped NDJSON (audit trail, not used downstream)."""
     raw_dir.mkdir(parents=True, exist_ok=True)
-    path = raw_dir / f"{source}_{datetime.now(UTC):%Y%m%dT%H%M%S}.ndjson"
+    path = raw_dir / f"{source}_{datetime.now(UTC):%Y%m%dT%H%M%S%f}.ndjson"
     with path.open("w", encoding="utf-8") as fh:
         fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
     return path
