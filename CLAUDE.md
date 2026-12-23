@@ -70,8 +70,8 @@ journal entry.
 ## Status
 
 **v3 in progress: a simple overview of maritime inflows into Europe, from PortWatch only.** Phase
-12 (Europe home page: map, country ranking) is done; next is the country and port pages (13).
-`port.md` still reads a removed table and breaks the site build, so do not push before phase 13; the
-first daily run then needs `full`.
+12 (Europe home page: map, country ranking) is done; phase 13 is under way (port page
+done; country page, links and methodology to do). Work is on the local branch `europe-overview`; the
+first daily run after it reaches `main` needs `full`.
 Roadmap in `docs/JOURNAL.md`. The removed code (Eurostat, DiDo, goods-family
 estimate, backtest) is at the git tag `v2-energy`.
