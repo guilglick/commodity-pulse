@@ -1,11 +1,11 @@
 """Runtime configuration, overridable through environment variables (prefix ``CP_``) or ``.env``."""
 
+from datetime import date
 from functools import cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DIDO_BASE = "https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1"
 ARCGIS_BASE = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
 
 
@@ -14,28 +14,27 @@ class Settings(BaseSettings):
 
     Attributes:
         data_dir: Root folder holding ``raw/``, ``silver/`` and ``gold/``.
-        country_iso3: PortWatch country filter.
+        countries: ISO3 codes to follow (the 22 EU countries with a coast).
+        history_start: First day downloaded by a full refresh.
         lookback_days: Days re-fetched on incremental runs (PortWatch revises recent days).
         provisional_days: Newest days left out of headline KPIs while still incomplete.
-        eurostat_start: First quarter pulled from Eurostat.
         http_timeout: Per-request timeout in seconds.
     """
 
     model_config = SettingsConfigDict(env_prefix="CP_", env_file=".env", extra="ignore")
 
     data_dir: Path = Path("data")
-    country_iso3: str = "FRA"
+    countries: tuple[str, ...] = (
+        *("BEL", "BGR", "CYP", "DEU", "DNK", "ESP", "EST", "FIN", "FRA", "GRC", "HRV"),
+        *("IRL", "ITA", "LTU", "LVA", "MLT", "NLD", "POL", "PRT", "ROU", "SVN", "SWE"),
+    )
+    history_start: date = date(2023, 1, 1)
     lookback_days: int = 14
     provisional_days: int = 3
-    eurostat_start: str = "2015-Q1"
     http_timeout: float = 60.0
 
     portwatch_daily_url: str = f"{ARCGIS_BASE}/Daily_Ports_Data/FeatureServer/0/query"
     portwatch_ports_url: str = f"{ARCGIS_BASE}/PortWatch_ports_database/FeatureServer/0/query"
-    eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/mar_go_qmc"
-    dido_port_goods_url: str = f"{DIDO_BASE}/datafiles/89c4e831-27ae-4fe7-8ff7-d6c82fa4a841/csv"
-    # "Conjoncture mensuelle de l'énergie", file 3.3 Pétrole: national monthly oil imports.
-    dido_oil_monthly_url: str = f"{DIDO_BASE}/datafiles/e7879404-fad6-423f-b9cd-fab9c8771752/csv"
 
     @property
     def raw_dir(self) -> Path:

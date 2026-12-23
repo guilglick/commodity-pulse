@@ -22,6 +22,14 @@ export const VESSEL_HINT = {
   general_cargo: "Steel, timber, project cargo"
 };
 
+// The countries followed (see settings.py), named as in the world-atlas map
+export const COUNTRY = {
+  BEL: "Belgium", BGR: "Bulgaria", CYP: "Cyprus", DEU: "Germany", DNK: "Denmark", ESP: "Spain",
+  EST: "Estonia", FIN: "Finland", FRA: "France", GRC: "Greece", HRV: "Croatia", IRL: "Ireland",
+  ITA: "Italy", LTU: "Lithuania", LVA: "Latvia", MLT: "Malta", NLD: "Netherlands", POL: "Poland",
+  PRT: "Portugal", ROU: "Romania", SVN: "Slovenia", SWE: "Sweden"
+};
+
 const LIGHT = {tanker: "#257de0", dry_bulk: "#f47230", container: "#00b894", general_cargo: "#f2a600"};
 const DARK = {tanker: "#338ced", dry_bulk: "#e76624", container: "#00a888", general_cargo: "#d28e05"};
 
@@ -32,7 +40,7 @@ export function palette(dark) {
     other: dark ? "#6b6b6b" : "#a3a3a3",
     sea: dark ? "#0f1720" : "#eef4fa",
     land: dark ? "#1c1c1c" : "#f7f7f5",
-    france: dark ? "#2a2a2a" : "#ffffff",
+    covered: dark ? "#2a2a2a" : "#ffffff", // land of the countries followed
     border: dark ? "#474747" : "#c2c2c2",
     ink: dark ? "#efefef" : "#191919",
     ink2: dark ? "#9c9c9c" : "#666666",
@@ -40,41 +48,6 @@ export function palette(dark) {
     color: {domain: VESSELS, range: VESSELS.map((v) => c[v])}
   };
 }
-
-// Goods families (supply pages only), in stacking order: liquid families, then dry. The four
-// energy families get hues vessel types do not use on these pages; the two residual families
-// are greys ("Other"). Checked with the dataviz validator in this order: every adjacent pair
-// passes CVD and normal-vision separation in light and dark mode.
-export const FAMILIES = ["crude_oil", "refined_products", "lng", "other_liquid_bulk", "coal", "other_dry_bulk"];
-export const ENERGY = ["crude_oil", "refined_products", "lng", "coal"];
-
-export const FAMILY_LABEL = {
-  crude_oil: "Crude oil",
-  refined_products: "Refined products",
-  lng: "LNG",
-  other_liquid_bulk: "Other liquid bulk",
-  coal: "Coal",
-  other_dry_bulk: "Other dry bulk"
-};
-
-export const FAMILY_HINT = {
-  crude_oil: "Refinery feedstock, by tanker",
-  refined_products: "Diesel, jet fuel, gasoline… by tanker",
-  lng: "Liquefied natural gas, by LNG carrier",
-  coal: "Steel mills and power plants, by bulk carrier"
-};
-
-const FAMILY_LIGHT = {crude_oil: "#6a4ce2", refined_products: "#00b894", lng: "#f2a600", other_liquid_bulk: "#a3a3a3", coal: "#008a17", other_dry_bulk: "#c7c7c7"};
-const FAMILY_DARK = {crude_oil: "#9887ef", refined_products: "#00a888", lng: "#d28e05", other_liquid_bulk: "#6b6b6b", coal: "#0aac23", other_dry_bulk: "#4a4a4a"};
-
-export function familyPalette(dark) {
-  const c = dark ? FAMILY_DARK : FAMILY_LIGHT;
-  return {family: c, color: {domain: FAMILIES, range: FAMILIES.map((f) => c[f])}};
-}
-
-// Eurostat cargo codes mapped onto the matching vessel type, so colours agree across sources
-export const CARGO_TO_VESSEL = {LBK: "tanker", DBK: "dry_bulk", LCNT: "container", OTH: "general_cargo"};
-export const CARGO_LABEL = {LBK: "Liquid bulk", DBK: "Dry bulk", LCNT: "Containers", OTH: "Other cargo"};
 
 /** Compact tonnage: 950 t · 12.3 kt · 4.56 Mt */
 export function tonnes(x) {

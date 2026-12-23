@@ -5,8 +5,8 @@ from typing import Any
 
 import polars as pl
 
-from commodity_pulse.schemas import VESSEL_TYPES
-from commodity_pulse.sources.portwatch import parse_daily
+from commodity_pulse.portwatch import parse_daily
+from commodity_pulse.schemas import PORTS_SCHEMA, VESSEL_TYPES
 
 
 def daily_record(portid: str, day: date, tanker: float = 0, dry_bulk: float = 0) -> dict[str, Any]:
@@ -26,4 +26,13 @@ def make_daily(tanker_by_port: dict[str, float], start: date, days: int) -> pl.D
             for pid, t in tanker_by_port.items()
             for i in range(days)
         ]
+    )
+
+
+def make_ports(iso3_by_port: dict[str, str]) -> pl.DataFrame:
+    """Silver ports frame with one row per port."""
+    return pl.DataFrame(
+        [(p, p.upper(), iso3, None, 0.0, 0.0) for p, iso3 in iso3_by_port.items()],
+        schema=PORTS_SCHEMA,
+        orient="row",
     )
