@@ -100,7 +100,7 @@ h1 + .subtitle, .subtitle { color: var(--ink-2); margin-top: 0.5rem; max-width: 
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 
 /* One filter row above the charts */
-.filters { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; padding: 0.6rem 1rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 999px; width: fit-content; max-width: 100%; box-sizing: border-box; }
+.filters { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; padding: 0.6rem 1rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 24px; width: fit-content; max-width: 100%; box-sizing: border-box; }
 .filters form { margin: 0; width: auto; --label-width: auto; }
 .filters form > label { margin-right: 0.5rem; font-weight: 600; font-size: 13px; }
 
@@ -111,14 +111,30 @@ details { margin: 0.5rem 0; }
 details > summary { font-size: 14px; color: var(--ink-2); cursor: pointer; }
 #observablehq-footer { color: var(--ink-2); font-size: 12px; border-top: 1px solid var(--card-border); padding-top: 1rem; }
 
-/* Ports map */
-.map-card { display: flex; flex-direction: column; gap: 0.5rem; }
-.map-head { display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; }
-.map-value { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
-.map-value span { font-size: 16px; font-weight: 500; color: var(--ink-2); }
-button.play {
-  font: 600 13px var(--sans-serif); padding: 0.35rem 0.9rem; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--accent); background: var(--accent); color: white;
+/* Ports map: the legend floats over the Atlantic, or sits above the map on phones */
+.map-card { margin: 1rem 0; }
+.map-card p { font-size: 12px; max-width: none; margin: 0.5rem 0; }
+.map-frame { position: relative; }
+.map-frame svg { border-radius: 8px; }
+@media (min-width: 700px) {
+  .map-frame .legend {
+    position: absolute; z-index: 1; top: 12px; left: 12px; flex-direction: column; gap: 4px; margin: 0;
+    padding: 0.5rem 0.65rem; border: 1px solid var(--card-border); border-radius: 10px;
+    background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(6px);
+  }
 }
-button.play:hover { filter: brightness(1.08); }
+/* Country ranking: one line per country; on phones the bar and trend move to a second line */
+.ranking { list-style: none; margin: 0.5rem 0; padding: 0; max-width: none; font-size: 13px; }
+.ranking li { display: grid; grid-template-columns: 6rem 1fr 4.5rem 120px 7rem; align-items: center; gap: 0 0.9rem; margin: 0; padding: 1px 0; }
+.ranking b { text-align: right; font-variant-numeric: tabular-nums; }
+.ranking .bar { display: flex; height: 14px; }
+.ranking .bar i { box-sizing: border-box; border-right: 1px solid var(--card); }
+.ranking .trend { height: 28px; }
+@media (max-width: 700px) {
+  .ranking li { grid-template-columns: 1fr 4.5rem 120px; padding: 5px 0; }
+  .ranking .bar { grid-area: 2 / 1 / auto / span 2; }
+  .ranking .bar i { border: 0; } /* a separator would hide segments 1px wide */
+  .ranking .trend { grid-area: 2 / 3; }
+}
+
 #observablehq-main > p.muted { font-size: 14px; max-width: 760px; }

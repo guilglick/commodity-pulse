@@ -15,7 +15,21 @@ v2: daily supply of raw and critical materials (energy first), major metropolita
 - [x] 5. Daily estimate by goods family (`estimate.py`)
 - [x] 6. Backtest against published figures (`backtest.py`)
 - [x] 7. Dashboard: national supply by goods family, port pages, alerts
-- [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in)
+- [ ] 8. Trucks (road freight, Calais/Dunkerque ro-ro as a stand-in), parked
+
+v3: a simple overview of maritime inflows into Europe, from PortWatch only (refocused 2026-12-22):
+22 coastal EU countries, history from January 2023.
+- [x] 9. Survey (Europe-wide sources; see the end of this file)
+- [x] 10. Remove the energy supply, port supply, ports map and quarterly pages, and their code
+  (kept at the git tag `v2-energy`)
+- [x] 11. Europe data: large ArcGIS pages, country list, `country_daily` / `port_weekly` / `kpis`
+- [x] 12. Home page: map of port activity in Europe, visual style inspired by eu-power-map
+- [ ] 13. Country page (the KPIs France has today) and a lighter port page; methodology
+
+Later, once the overview is in place:
+- Goods-family breakdown per EU27 country (national splits from Eurostat energy data)
+- LNG flows from GIE ALSI: daily per-terminal data (send-out, inventory, ship unloadings)
+  across EU LNG terminals; pins down the LNG family that PortWatch tanker tonnage cannot isolate
 
 Parked from v1: revision analysis to tune `provisional_days`, PortWatch chokepoints,
 seasonality-aware anomalies.
@@ -433,3 +447,166 @@ seasonality-aware anomalies.
   button and the ⌘B shortcut keep working as Framework intends.
 - Map labels get their own text mark each, so a label can sit just above its own bubble
   whatever its size.
+
+---
+
+## PortWatch rate limiting (2026-12-21)
+
+**What happened**
+- Daily run 50847519043 failed: `ArcGIS error 429: Too many requests`. PortWatch's ArcGIS quota
+  is **10,000 request units per minute shared by all users** ("Retry after 60 sec"); it stayed
+  saturated for over an hour on 2026-12-21 evening.
+- ArcGIS returns errors as **HTTP 200 with an `error` body**, so `http.get` never retried them.
+
+**Built**
+- `6c10252`: `portwatch._fetch_page` retries transient body codes (429/5xx), backoff 15/30/60/60 s;
+  `ArcGISError.code`. Tests in `test_sources.py`.
+- `90e9148`: `timeout=300` on that retry. stamina's default total budget (45 s) had cut it to one
+  retry (run 50917824154 failed that way).
+
+**In progress (uncommitted): PortWatch failures non-blocking** (owner approved 2026-12-21)
+- Design: `pipeline.refresh(s, source, full=False, tolerate: frozenset[Source] | set = ...)` returns
+  the list of tolerated sources that failed; it raises `RefreshError` (with all errors) only when a
+  non-tolerated source fails. `cli.run` passes `tolerate={Source.PORTWATCH}`, prints a warning,
+  and when `GITHUB_ACTIONS` is set prints `::warning title=Stale source::...` so a green run
+  shows it. `cli refresh` stays strict. Safety net: `quality.check_portwatch` fails when
+  PortWatch is >10 days behind (normal lag ~7 days).
+- Done: the two tests at the end of `tests/test_pipeline.py` (fail until implemented).
+- To do: implement in `pipeline.py` + `cli.py`, run ruff/mypy/pytest, add a CLAUDE.md line
+  ("`run` tolerates PortWatch failures"), ask before commit/push, then a manual daily run once
+  PortWatch answers (`ISO3='FRA'` `returnCountOnly` query returns a count, not 429).
+
+---
+
+## Phase 9: Europe survey (2026-12-21), start
+
+**Findings so far**
+- **No per-port goods detail anywhere in Eurostat.** `mar_go_am_<cc>` (annual, per port),
+  `mar_go_qmc` (quarterly, main ports), `mar_mg_am_pwhc` (top 20 ports) and `mar_mg_am_cwhc`
+  (country) all stop at 5 cargo types (LBK, DBK, LCNT, RO, OTH). `mar_mg_am_cwhg` has NST 2007
+  goods nationally, but GT02 lumps coal + crude + natural gas. DiDo (France) has no EU equivalent.
+- **Product detail exists per country per month** in energy statistics, EU27, 2008 → 2026-10/11:
+  `nrg_ti_oilm` (crude `O4100_TOT`, oil products `O4600`, kt, by partner), `nrg_ti_gasm`
+  (LNG `G3200`, million m3; LNG is all seaborne), `nrg_cb_sffm` (coal supply, not tested).
+  Only FI crude is confidential (`C`). Fixtures: `tests/fixtures/eurostat_energy/` (June 2025).
+- **Transit**: crude landed at Rotterdam/Trieste/Wilhelmshaven goes on by pipeline to DE/AT/CZ,
+  so port tonnage ≠ national supply. Country backtests will be noisy; the EU27 total is cleaner
+  (but intra-EU shipments count again as inbound).
+- PortWatch port counts (partial, quota hit): GBR 80, NOR 56, TUR 38, NLD 9 (hubs grouped);
+  FRA 32 ports / 93k daily rows today. EU27 estimate: a few hundred ports, ~1-1.5M rows.
+
+**Phase 12 approach (owner confirmed 2026-12-21: per-country breakdown)**: split tanker tonnes into crude/products/LNG per *country*,
+pooled over the 3 previous years (no look-ahead); France keeps its per-port DiDo split.
+LNG m3 → t at roughly 1 t per 1,360 m3 of gas.
+
+**Still to do**
+- PortWatch port counts for every EU27 coastal country (one `returnCountOnly` query each, with
+  pauses; never while the daily job runs) and LOCODE coverage (PortWatch ports with LOCODE vs
+  Eurostat `rep_mar` codes, from `mar_go_qmc` structure: 890 codes).
+- Test `nrg_cb_sffm` (coal) and the LNG unit conversion; journal entry with decisions.
+
+**Decision (2026-12-22): add GIE ALSI for LNG**
+- The owner has a GIE ALSI API key. It lives in `.env` as `CP_GIE_API_KEY` (already in
+  `.env.example`) and must be added as the GitHub secret `CP_GIE_API_KEY` for the daily job.
+- Use: daily LNG flows per terminal (France: Dunkerque, Montoir, Fos Tonkin, Fos Cavaou, Le Havre;
+  then every EU27 terminal), as the LNG signal and as a check on the LNG estimate (52–67% of DiDo).
+- Before building: survey the API (endpoints, fields, history, rate limits) and save real
+  responses as fixtures.
+- **Open: republication rights.** GIE's general terms (art. 4.2) require written consent to
+  republish on a website. Options: ask GIE for consent, or show only derived figures. To settle
+  before the data goes on the public site.
+
+---
+
+## Phase 10: Back to one simple overview (2026-12-22)
+
+**Built**
+- Removed the energy supply, port supply, ports map and quarterly check pages, with the code only
+  they used: `dido`, `eurostat`, `profiles`, `estimate`, `backtest`, `scope`. Everything is at the
+  git tag `v2-energy`.
+- PortWatch is the only source, so `pipeline.refresh` lost its multi-source machinery (`Source`,
+  `RefreshError`) and the one-module `sources/` package became `portwatch.py`.
+- Checked: the France tables and KPIs rebuilt from the same silver data are identical to before.
+
+**Concepts**
+- *Git tag*: a name for one commit. Deleted code stays readable
+  (`git show v2-energy:src/commodity_pulse/estimate.py`), so none has to be kept "just in case".
+  <https://git-scm.com/book/en/v2/Git-Basics-Tagging>
+
+**Decisions**
+- Deleted rather than hidden: hidden pages would still cost a daily download and maintenance.
+- The unfinished "PortWatch failures non-blocking" work (2026-12-21) is dropped. It let the other
+  sources publish when PortWatch was down; with one source, a failed run simply leaves the site
+  already online untouched.
+
+**Open questions**
+- Do larger ArcGIS pages work (`resultType=standard`, advertised up to 32,000 rows)? Europe is an
+  estimated 1-1.5M rows, against 1,000 per page today. The quota was full on 2026-12-22.
+
+---
+
+## Phase 11: Europe data (2026-12-23)
+
+**Built**
+- `portwatch.py` asks for 32,000 rows per page (`resultType=standard`) and pages by `ObjectId`
+  instead of by offset. `settings.countries` lists the 22 coastal EU countries.
+- Three gold tables replace the France ones: `country_daily` (per country and vessel type, plus an
+  `EUR` total), `port_weekly` (7-day windows ending on the last settled day) and `kpis.json`
+  (`last7[iso3][vessel_type]`).
+- `quality` also fails when a country has no rows on the latest day.
+
+**Checked on real data** (in a scratch folder; the local `data/` still holds the France tables)
+- Full refresh: 453,224 rows, 313 ports, 86 s, including 3 rate-limit retries. The row count equals
+  the server's own count, and every port has a row for every day.
+- Incremental run on top of it: 4,695 rows, 2 s.
+- Late revisions: against the 2026-12-18 France download, days older than a quarter moved by 0.01 to
+  0.03% of tonnes. The 14-day lookback is enough.
+
+**Concepts**
+- *Keyset pagination*: ask for "rows after the last id seen" rather than "skip N rows". Each page
+  costs the same however deep it is, and new rows cannot shift the pages.
+  <https://use-the-index-luke.com/no-offset>
+
+**Decisions**
+- Do not push before phases 12 and 13: the current pages still read `france_daily` and `port_daily`,
+  which no longer exist, so the site build would fail.
+- The first daily run after the push must be started by hand with `full` ticked. The CI snapshot is
+  France-only with an older `ports` schema, and an incremental run on it stops with a `ShapeError`
+  (tested; nothing is published).
+
+**Open questions**
+- France fell to about 60 kt/day on 2-7 December 2026 (usually about 350), at every large port, with
+  ship calls down about 40%, then rebounded. It is in PortWatch itself. A strike would fit, but this
+  is not verified. It makes France's week-on-week change +171%, so a percentage alone can mislead.
+
+---
+
+## Phase 12: Home page (2026-12-23)
+
+**Built**
+- Loaders `country_daily` and `port_weekly` replace the France ones. The home page reads the `EUR`
+  total for its headline, tiles and charts.
+- Port map (`charts.portMap`): one bubble per port for the last settled week, area = tonnes, colour =
+  the vessel type that unloaded most. Look borrowed from eu-power-map: quiet land, ringed circles,
+  floating legend.
+- Country ranking: tonnes by vessel type, 90-day trend and year-on-year change for the 22 countries.
+- Filter box no longer turns into an oval on phones.
+
+**Checked**
+- The ports of the map and its table add up to the 29.6 Mt headline; each country's total equals the
+  sum of its ports. No console errors in light, dark and phone views.
+
+**Concepts**
+- *Map projection*: the rule that flattens the globe. This one (conic conformal) keeps local shapes
+  right and suits mid-latitude regions wider than tall, like Europe.
+  <https://observablehq.com/plot/features/projections>
+
+**Decisions**
+- 11 ports in the Canaries, Madeira and the Azores are not drawn (framing them would shrink the
+  mainland). A note gives their tonnes and the table lists them.
+- The trend sits next to the year-on-year change because a week of a small country swings a lot
+  (Bulgaria +275%); the week-on-week change is only in the table.
+
+**Open questions**
+- The port page still reads `port_daily`, so the full site build fails until phase 13.
+- Clicking a bubble should open the port (or country) page once phase 13 has rewritten them.

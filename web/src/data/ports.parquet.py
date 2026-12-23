@@ -1,4 +1,4 @@
-"""Port reference with recent averages and dominant vessel type."""
+"""Port reference: name, country, LOCODE and coordinates."""
 
 from _gold import emit, gold
 
