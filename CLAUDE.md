@@ -70,8 +70,7 @@ journal entry.
 
 ## Status
 
-**v3 built, not online yet: a simple overview of maritime inflows into Europe, from PortWatch only.** Phases
-9 to 13 are done, on the local branch `europe-overview`. The first daily run after it reaches `main`
-must be started by hand with `full` (the CI snapshot is France-only).
+**v3 online since 2026-12-23: a simple overview of maritime inflows into Europe, from PortWatch only**
+(phases 9 to 13). Next: check that `provisional_days` (3) suits every country.
 Roadmap in `docs/JOURNAL.md`. The removed code (Eurostat, DiDo, goods-family
 estimate, backtest) is at the git tag `v2-energy`.
